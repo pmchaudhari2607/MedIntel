@@ -1,7 +1,6 @@
+'use client';
 
-"use client";
-
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
@@ -23,8 +22,9 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import Image from 'next/image';
-import { useAuth, useUser, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { useAuth, useUser, useDoc, useFirestore, useMemoFirebase, useStorage } from '@/firebase';
 import { signOut } from 'firebase/auth';
+import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { doc } from 'firebase/firestore';
@@ -43,9 +43,12 @@ export default function ProfilePage() {
   const { user, isUserLoading } = useUser();
   const auth = useAuth();
   const db = useFirestore();
+  const storage = useStorage();
   const router = useRouter();
   const { toast } = useToast();
   const [isSaving, setIsSaving] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const userDocRef = useMemoFirebase(() => {
     if (!user) return null;
@@ -92,6 +95,45 @@ export default function ProfilePage() {
     }
   };
 
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user || !userDocRef) return;
+
+    if (file.size > 5 * 1024 * 1024) {
+      toast({
+        title: "File too large",
+        description: "Please upload an image smaller than 5MB.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const storageRef = ref(storage, `profileImages/${user.uid}.jpg`);
+      await uploadBytes(storageRef, file);
+      const downloadURL = await getDownloadURL(storageRef);
+      
+      updateDocumentNonBlocking(userDocRef, {
+        profileImageUrl: downloadURL,
+        updatedAt: new Date().toISOString(),
+      });
+
+      toast({
+        title: "Photo Updated",
+        description: "Your profile picture has been updated.",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Upload Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   const onUpdateProfile = (values: ProfileValues) => {
     if (!user || !userDocRef) return;
     
@@ -118,6 +160,8 @@ export default function ProfilePage() {
     );
   }
 
+  const profileImage = profile?.profileImageUrl || user?.photoURL || `https://picsum.photos/seed/${user?.uid}/200/200`;
+
   return (
     <div className="max-w-4xl mx-auto space-y-8 animate-fade-in">
       <h1 className="text-3xl font-bold tracking-tight">Your Profile</h1>
@@ -128,19 +172,35 @@ export default function ProfilePage() {
             <div className="h-24 bg-primary" />
             <CardContent className="pt-0 -mt-12 relative flex flex-col items-center">
               <div className="relative group">
-                <div className="w-24 h-24 rounded-full border-4 border-white shadow-xl bg-accent overflow-hidden">
+                <div className="w-24 h-24 rounded-full border-4 border-white shadow-xl bg-accent overflow-hidden relative">
                   <Image 
-                    src={user?.photoURL || `https://picsum.photos/seed/${user?.uid}/200/200`} 
+                    src={profileImage} 
                     alt="Profile" 
                     width={200} 
                     height={200}
                     data-ai-hint="user portrait"
                     className="object-cover h-full w-full"
                   />
+                  {isUploading && (
+                    <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+                      <Loader2 className="w-6 h-6 animate-spin text-white" />
+                    </div>
+                  )}
                 </div>
-                <button className="absolute bottom-0 right-0 p-1.5 bg-primary text-white rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                <button 
+                  onClick={() => fileInputRef.current?.click()}
+                  className="absolute bottom-0 right-0 p-1.5 bg-primary text-white rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity hover:scale-110 active:scale-95"
+                  disabled={isUploading}
+                >
                   <Camera className="w-3 h-3" />
                 </button>
+                <input 
+                  type="file" 
+                  ref={fileInputRef} 
+                  onChange={handleImageUpload} 
+                  className="hidden" 
+                  accept="image/png, image/jpeg, image/jpg"
+                />
               </div>
               <div className="mt-4">
                 <h3 className="text-xl font-bold">{profile?.fullName || user?.displayName || 'User'}</h3>

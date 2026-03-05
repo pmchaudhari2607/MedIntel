@@ -1,4 +1,3 @@
-
 "use client";
 
 import Link from 'next/link';
@@ -16,6 +15,7 @@ import {
   Settings,
   ChevronUp
 } from 'lucide-react';
+import Image from 'next/image';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { useAuth, useUser, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
@@ -69,11 +69,19 @@ export function Navigation() {
     }
   };
 
+  const profileImage = profile?.profileImageUrl || user?.photoURL || `https://picsum.photos/seed/${user?.uid}/200/200`;
+
   const UserProfileContent = () => (
     <div className="w-full space-y-4">
       <div className="flex items-center gap-3">
-        <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-          <UserRound className="w-6 h-6 text-primary" />
+        <div className="w-12 h-12 rounded-full overflow-hidden border">
+          <Image 
+            src={profileImage} 
+            alt="Profile" 
+            width={48} 
+            height={48} 
+            className="w-full h-full object-cover"
+          />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-bold truncate">{profile?.fullName || user?.displayName || 'MedIntel User'}</p>
@@ -159,8 +167,14 @@ export function Navigation() {
             <PopoverTrigger asChild>
               <Button variant="ghost" className="w-full h-auto p-2 rounded-xl justify-between hover:bg-accent">
                 <div className="flex items-center gap-3 text-left overflow-hidden">
-                  <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
-                    <User className="w-4 h-4 text-primary" />
+                  <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 border">
+                    <Image 
+                      src={profileImage} 
+                      alt="Profile" 
+                      width={32} 
+                      height={32} 
+                      className="w-full h-full object-cover"
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-xs font-bold truncate">{profile?.fullName?.split(' ')[0] || 'Profile'}</p>
@@ -207,8 +221,14 @@ export function Navigation() {
         </div>
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="ghost" size="icon" className="w-10 h-10 rounded-full bg-accent flex items-center justify-center">
-              <UserRound className="w-5 h-5 text-primary" />
+            <Button variant="ghost" size="icon" className="w-10 h-10 rounded-full overflow-hidden border">
+              <Image 
+                src={profileImage} 
+                alt="Profile" 
+                width={40} 
+                height={40} 
+                className="w-full h-full object-cover"
+              />
             </Button>
           </PopoverTrigger>
           <PopoverContent side="bottom" align="end" className="w-72 p-4 rounded-2xl shadow-xl mt-2">
