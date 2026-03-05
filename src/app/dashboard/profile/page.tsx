@@ -17,8 +17,7 @@ import {
   CreditCard,
   ChevronRight,
   LogOut,
-  Loader2,
-  CheckCircle2
+  Loader2
 } from 'lucide-react';
 import { useAuth, useUser, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { signOut } from 'firebase/auth';
@@ -103,7 +102,6 @@ export default function ProfilePage() {
       description: "Your changes have been saved successfully.",
     });
     
-    // Simulate a brief delay for UI feedback
     setTimeout(() => setIsSaving(false), 800);
   };
 

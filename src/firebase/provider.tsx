@@ -125,6 +125,8 @@ export const useFirebase = (): FirebaseServicesAndUser => {
     throw new Error('useFirebase must be used within a FirebaseProvider.');
   }
 
+  // CRITICAL: Only require App, Firestore, and Auth for core functionality.
+  // Storage is kept optional to prevent initialization crashes if it's not strictly required.
   if (!context.firebaseApp || !context.firestore || !context.auth) {
     throw new Error('Firebase core services not available. Check FirebaseProvider props.');
   }

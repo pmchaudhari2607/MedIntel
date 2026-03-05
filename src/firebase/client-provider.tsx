@@ -19,7 +19,7 @@ export function FirebaseClientProvider({ children }: FirebaseClientProviderProps
   }, []);
 
   if (!services) {
-    return null; // Or a minimal fallback UI
+    return null;
   }
 
   return (
