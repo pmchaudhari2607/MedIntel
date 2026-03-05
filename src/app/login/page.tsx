@@ -19,17 +19,18 @@ import {
   FormMessage 
 } from '@/components/ui/form';
 import { Activity, Mail, Lock, Loader2 } from 'lucide-react';
-import { useAuth, useUser } from '@/firebase';
+import { useAuth, useUser, useFirestore } from '@/firebase';
 import { 
   signInWithEmailAndPassword, 
   GoogleAuthProvider, 
   signInWithPopup 
 } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 const loginSchema = z.object({
   email: z.string().email("Please enter a valid email address.").min(1, "Email address is required."),
-  password: z.string().min(6, "Password must be at least 6 characters."),
+  password: z.string().min(1, "Password is required.").min(6, "Password must be at least 6 characters."),
 });
 
 type LoginValues = z.infer<typeof loginSchema>;
@@ -38,6 +39,7 @@ export default function LoginPage() {
   const router = useRouter();
   const { toast } = useToast();
   const auth = useAuth();
+  const db = useFirestore();
   const { user, isUserLoading } = useUser();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -47,13 +49,24 @@ export default function LoginPage() {
       email: '',
       password: '',
     },
+    mode: 'onChange'
   });
 
   useEffect(() => {
     if (user && !isUserLoading) {
-      router.push('/dashboard');
+      checkProfileAndRedirect(user.uid);
     }
-  }, [user, isUserLoading, router]);
+  }, [user, isUserLoading]);
+
+  const checkProfileAndRedirect = async (uid: string) => {
+    const docRef = doc(db, 'users', uid);
+    const docSnap = await getDoc(docRef);
+    if (docSnap.exists()) {
+      router.push('/dashboard');
+    } else {
+      router.push('/onboarding');
+    }
+  };
 
   const handleEmailLogin = async (values: LoginValues) => {
     setIsSubmitting(true);
@@ -63,7 +76,6 @@ export default function LoginPage() {
         title: "Login Successful",
         description: "Welcome back to MedIntel!",
       });
-      router.push('/dashboard');
     } catch (error: any) {
       toast({
         title: "Login Failed",
@@ -83,7 +95,6 @@ export default function LoginPage() {
         title: "Login Successful",
         description: "Welcome to MedIntel!",
       });
-      router.push('/onboarding');
     } catch (error: any) {
       toast({
         title: "Google Login Failed",
@@ -185,7 +196,7 @@ export default function LoginPage() {
         </CardContent>
         <CardFooter className="flex flex-col space-y-2 text-center pb-8">
           <p className="text-sm text-muted-foreground">
-            Don't have an account? <Link href="/onboarding" className="text-primary font-bold hover:underline">Sign Up</Link>
+            Don't have an account? <Link href="/signup" className="text-primary font-bold hover:underline">Sign Up</Link>
           </p>
         </CardFooter>
       </Card>
