@@ -1,69 +1,83 @@
 {
   "entities": {
-    "User": {
+    "UserProfile": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "User",
+      "title": "UserProfile",
       "type": "object",
-      "description": "Represents a patient's profile and core health information within the MedIntel application. This entity stores data collected during user onboarding.",
+      "description": "Stores demographic and initial health information for a user within MedIntel, collected during onboarding.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the User entity, corresponding to the Firebase Authentication user ID."
+          "description": "Unique identifier for the UserProfile entity."
         },
-        "name": {
+        "authUserId": {
           "type": "string",
-          "description": "Full name of the user."
+          "description": "Reference to the external authentication system's user ID, linking the profile to an authenticated user. (Relationship: ExternalAuthSystem 1:1 UserProfile)"
         },
-        "email": {
+        "fullName": {
           "type": "string",
-          "description": "Email address of the user.",
-          "format": "email"
+          "description": "The full name of the user as provided during onboarding."
         },
         "age": {
           "type": "number",
-          "description": "Age of the user."
+          "description": "The age of the user in years."
         },
         "gender": {
           "type": "string",
-          "description": "Gender of the user."
+          "description": "The gender of the user (e.g., 'Male', 'Female', 'Non-binary')."
         },
         "bloodGroup": {
           "type": "string",
-          "description": "Optional blood group of the user."
+          "description": "The blood group of the user (e.g., 'A+', 'O-'). This field is optional."
+        },
+        "mobileNumber": {
+          "type": "string",
+          "description": "The mobile number of the user."
         },
         "city": {
           "type": "string",
-          "description": "City or location of the user."
+          "description": "The city where the user resides, collected during onboarding."
         },
-        "allergies": {
+        "existingConditions": {
           "type": "array",
-          "description": "A list of known allergies the user has.",
+          "description": "A list of pre-existing medical conditions reported by the user. This field is optional.",
           "items": {
             "type": "string"
           }
         },
-        "medications": {
+        "allergies": {
           "type": "array",
-          "description": "A list of current medications the user is taking.",
+          "description": "A list of allergies reported by the user. This field is optional.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "currentMedications": {
+          "type": "array",
+          "description": "A list of current medications the user is taking. This field is optional.",
           "items": {
             "type": "string"
           }
         },
         "createdAt": {
           "type": "string",
-          "description": "Timestamp indicating when the user profile was created.",
+          "description": "Timestamp indicating when the user profile was initially created.",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Timestamp indicating when the user profile was last updated.",
           "format": "date-time"
         }
       },
       "required": [
         "id",
-        "name",
-        "email",
+        "authUserId",
+        "fullName",
         "age",
         "gender",
         "city",
-        "allergies",
-        "medications",
+        "mobileNumber",
         "createdAt"
       ]
     },
@@ -71,7 +85,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "MedicalReport",
       "type": "object",
-      "description": "Stores details and AI analysis results for a user-uploaded medical report.",
+      "description": "Represents an uploaded medical document (e.g., blood test, X-ray) by a patient.",
       "properties": {
         "id": {
           "type": "string",
@@ -79,39 +93,279 @@
         },
         "userId": {
           "type": "string",
-          "description": "Reference to the User who uploaded this report. (Relationship: User 1:N MedicalReport)"
-        },
-        "reportType": {
-          "type": "string",
-          "description": "Type of the medical report (e.g., 'Blood Test', 'X-ray', 'Prescription')."
-        },
-        "fileUrl": {
-          "type": "string",
-          "description": "URL to the original medical report file stored in Firebase Storage.",
-          "format": "uri"
-        },
-        "aiSummary": {
-          "type": "string",
-          "description": "AI-generated summary of the medical report content."
-        },
-        "riskLevel": {
-          "type": "string",
-          "description": "AI-determined risk level associated with the report (e.g., 'Normal', 'Attention needed', 'High risk')."
+          "description": "Reference to the UserProfile this medical report belongs to. (Relationship: UserProfile 1:N MedicalReport)"
         },
         "uploadDate": {
           "type": "string",
-          "description": "Timestamp indicating when the medical report was uploaded.",
+          "description": "The date and time when the medical report file was uploaded by the user.",
           "format": "date-time"
+        },
+        "reportType": {
+          "type": "string",
+          "description": "The classification or type of the medical report (e.g., 'Blood Test', 'X-ray', 'CT Scan', 'Prescription')."
+        },
+        "fileName": {
+          "type": "string",
+          "description": "The original file name of the uploaded medical report."
+        },
+        "fileUrl": {
+          "type": "string",
+          "description": "The secure URL or path where the actual medical report file is stored.",
+          "format": "uri"
+        },
+        "aiMedicalSummaryId": {
+          "type": "string",
+          "description": "Optional reference to the AiMedicalSummary generated from this report. (Relationship: MedicalReport 1:1 AiMedicalSummary)"
         }
       },
       "required": [
         "id",
         "userId",
+        "uploadDate",
         "reportType",
-        "fileUrl",
-        "aiSummary",
-        "riskLevel",
-        "uploadDate"
+        "fileName",
+        "fileUrl"
+      ]
+    },
+    "AiMedicalSummary": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "AiMedicalSummary",
+      "type": "object",
+      "description": "Stores the structured and summarized output generated by AI from a patient's medical report. Due to schema constraints, complex nested objects are represented as JSON strings.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the AiMedicalSummary entity."
+        },
+        "reportId": {
+          "type": "string",
+          "description": "Reference to the MedicalReport that this summary is based on. (Relationship: MedicalReport 1:1 AiMedicalSummary)"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile this AI summary belongs to. (Relationship: UserProfile 1:N AiMedicalSummary)"
+        },
+        "summaryText": {
+          "type": "string",
+          "description": "A concise, plain-language summary of the entire medical report content."
+        },
+        "detectedConditions": {
+          "type": "array",
+          "description": "A list of potential medical conditions or indicators identified by the AI in the report.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "keyMedicalValuesJson": {
+          "type": "string",
+          "description": "A JSON string representing an array of objects, where each object describes a key medical value extracted from the report (e.g., [{\"name\":\"Hemoglobin\", \"value\":14.2, \"unit\":\"g/dL\", \"status\":\"normal\"}])."
+        },
+        "riskIndicatorsJson": {
+          "type": "string",
+          "description": "A JSON string representing an array of objects, where each object describes a health risk indicator (e.g., [{\"name\":\"Cholesterol Levels\", \"description\":\"Elevated LDL\", \"status\":\"high\"}])."
+        },
+        "recommendedSpecialist": {
+          "type": "string",
+          "description": "AI's recommendation for a type of medical specialist based on the report analysis."
+        },
+        "analysisDate": {
+          "type": "string",
+          "description": "The date and time when the AI analysis and summary were generated.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "reportId",
+        "userId",
+        "summaryText",
+        "analysisDate"
+      ]
+    },
+    "SymptomLog": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "SymptomLog",
+      "type": "object",
+      "description": "Records user-reported symptoms and the AI-generated guidance and recommendations. Due to schema constraints, AI response details are flattened into individual properties.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the SymptomLog entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile who submitted these symptoms. (Relationship: UserProfile 1:N SymptomLog)"
+        },
+        "symptomsDescription": {
+          "type": "string",
+          "description": "The detailed natural language description of symptoms provided by the user."
+        },
+        "entryDate": {
+          "type": "string",
+          "description": "The date and time when the user logged their symptoms.",
+          "format": "date-time"
+        },
+        "aiPossibleConditions": {
+          "type": "array",
+          "description": "A list of possible conditions or health scenarios suggested by the AI based on symptoms.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "aiPrecautions": {
+          "type": "array",
+          "description": "Recommended precautions or self-care advice from the AI based on symptoms.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "aiRecommendedSpecialist": {
+          "type": "string",
+          "description": "AI's recommendation for a type of medical specialist to consult based on symptoms."
+        },
+        "disclaimerAcknowledged": {
+          "type": "boolean",
+          "description": "Indicates if the user acknowledged the medical disclaimer before receiving AI guidance."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "symptomsDescription",
+        "entryDate",
+        "aiPossibleConditions",
+        "aiPrecautions",
+        "aiRecommendedSpecialist",
+        "disclaimerAcknowledged"
+      ]
+    },
+    "Doctor": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "Doctor",
+      "type": "object",
+      "description": "Stores information about medical doctors available for recommendation to users.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the Doctor entity."
+        },
+        "name": {
+          "type": "string",
+          "description": "The full name of the doctor."
+        },
+        "specialization": {
+          "type": "string",
+          "description": "The primary medical specialization of the doctor (e.g., 'Cardiologist', 'Pediatrician')."
+        },
+        "rating": {
+          "type": "number",
+          "description": "The average rating of the doctor based on patient feedback (e.g., 1.0-5.0)."
+        },
+        "clinicName": {
+          "type": "string",
+          "description": "The name of the clinic or hospital where the doctor primarily practices."
+        },
+        "address": {
+          "type": "string",
+          "description": "The full street address of the doctor's clinic."
+        },
+        "city": {
+          "type": "string",
+          "description": "The city where the doctor's clinic is located."
+        },
+        "state": {
+          "type": "string",
+          "description": "The state or region where the doctor's clinic is located."
+        },
+        "zipCode": {
+          "type": "string",
+          "description": "The postal code of the doctor's clinic."
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "The contact phone number for the doctor or clinic."
+        },
+        "email": {
+          "type": "string",
+          "description": "The contact email address for the doctor or clinic.",
+          "format": "email"
+        },
+        "websiteUrl": {
+          "type": "string",
+          "description": "The official website URL for the doctor or clinic, if available.",
+          "format": "uri"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "The geographic latitude coordinate of the clinic location for map integration."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "The geographic longitude coordinate of the clinic location for map integration."
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "URL to the doctor's profile image or a clinic logo.",
+          "format": "uri"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "specialization",
+        "clinicName",
+        "address",
+        "city",
+        "latitude",
+        "longitude"
+      ]
+    },
+    "HealthTimelineEvent": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "HealthTimelineEvent",
+      "type": "object",
+      "description": "Represents a significant entry or event in a user's chronological health history timeline.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the HealthTimelineEvent entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the UserProfile this health event belongs to. (Relationship: UserProfile 1:N HealthTimelineEvent)"
+        },
+        "eventDate": {
+          "type": "string",
+          "description": "The specific date and time when the health event occurred or was recorded.",
+          "format": "date-time"
+        },
+        "eventType": {
+          "type": "string",
+          "description": "The category of the health event (e.g., 'Medical Report', 'Symptom Analysis', 'Diagnosis', 'Medication')."
+        },
+        "description": {
+          "type": "string",
+          "description": "A brief, human-readable description summarizing the health event."
+        },
+        "medicalReportId": {
+          "type": "string",
+          "description": "Optional reference to a MedicalReport if this event is related to an uploaded report. (Relationship: HealthTimelineEvent N:1 MedicalReport)"
+        },
+        "symptomLogId": {
+          "type": "string",
+          "description": "Optional reference to a SymptomLog if this event is related to a symptom analysis. (Relationship: HealthTimelineEvent N:1 SymptomLog)"
+        },
+        "aiMedicalSummaryId": {
+          "type": "string",
+          "description": "Optional reference to an AiMedicalSummary if this event is related to an AI report analysis. (Relationship: HealthTimelineEvent N:1 AiMedicalSummary)"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "eventDate",
+        "eventType",
+        "description"
       ]
     }
   },
@@ -126,15 +380,15 @@
       {
         "path": "/users/{userId}",
         "definition": {
-          "entityName": "User",
+          "entityName": "UserProfile",
           "schema": {
-            "$ref": "#/backend/entities/User"
+            "$ref": "#/backend/entities/UserProfile"
           },
-          "description": "Stores individual user profiles. Each document ID corresponds to the Firebase Authentication UID of the user, enforcing path-based ownership. Users can only read and write their own profile data.",
+          "description": "Stores individual user profiles. The document ID `{userId}` matches `request.auth.uid` and the `UserProfile.authUserId` field, ensuring explicit path-based ownership.",
           "params": [
             {
               "name": "userId",
-              "description": "The Firebase Authentication UID of the user."
+              "description": "The unique ID of the authenticated user, matching `request.auth.uid`."
             }
           ]
         }
@@ -146,20 +400,96 @@
           "schema": {
             "$ref": "#/backend/entities/MedicalReport"
           },
-          "description": "Stores medical reports for a specific user. This subcollection ensures that reports are strictly owned by and accessible only to the associated user. Includes denormalized 'userId' field for authorization independence and data integrity, aligning with the hierarchical path for secure list operations.",
+          "description": "Stores medical reports uploaded by a specific user. Includes a denormalized `userId` field for authorization independence, which must match the path's `{userId}`.",
           "params": [
             {
               "name": "userId",
-              "description": "The Firebase Authentication UID of the user who owns this medical report."
+              "description": "The unique ID of the authenticated user, matching `request.auth.uid`."
             },
             {
               "name": "reportId",
-              "description": "The unique identifier for the medical report."
+              "description": "The unique ID of the medical report."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/aiMedicalSummaries/{summaryId}",
+        "definition": {
+          "entityName": "AiMedicalSummary",
+          "schema": {
+            "$ref": "#/backend/entities/AiMedicalSummary"
+          },
+          "description": "Stores AI-generated summaries for a specific user's medical reports. Includes a denormalized `userId` field for authorization independence, which must match the path's `{userId}`.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique ID of the authenticated user, matching `request.auth.uid`."
+            },
+            {
+              "name": "summaryId",
+              "description": "The unique ID of the AI medical summary."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/symptomLogs/{logId}",
+        "definition": {
+          "entityName": "SymptomLog",
+          "schema": {
+            "$ref": "#/backend/entities/SymptomLog"
+          },
+          "description": "Stores user-logged symptoms and AI guidance. Includes a denormalized `userId` field for authorization independence, which must match the path's `{userId}`.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique ID of the authenticated user, matching `request.auth.uid`."
+            },
+            {
+              "name": "logId",
+              "description": "The unique ID of the symptom log entry."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/healthTimelineEvents/{eventId}",
+        "definition": {
+          "entityName": "HealthTimelineEvent",
+          "schema": {
+            "$ref": "#/backend/entities/HealthTimelineEvent"
+          },
+          "description": "Stores chronological health events for a specific user. Includes a denormalized `userId` field for authorization independence, which must match the path's `{userId}`.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique ID of the authenticated user, matching `request.auth.uid`."
+            },
+            {
+              "name": "eventId",
+              "description": "The unique ID of the health timeline event."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/doctors/{doctorId}",
+        "definition": {
+          "entityName": "Doctor",
+          "schema": {
+            "$ref": "#/backend/entities/Doctor"
+          },
+          "description": "Stores public information about medical doctors. This collection has a global security posture, allowing all users to read doctor information.",
+          "params": [
+            {
+              "name": "doctorId",
+              "description": "The unique ID of the doctor."
             }
           ]
         }
       }
     ],
-    "reasoning": "The Firestore structure for MedIntel prioritizes robust security, scalability, and simplified rule management by strictly adhering to the core design principles.\n\nFor user profiles, we will use a top-level collection: `/users/{userId}`. Each document in this collection will represent a single user's profile, with the document ID (`{userId}`) matching their Firebase Authentication UID. This immediately establishes **Path-Based Ownership**, ensuring that security rules can easily verify `request.auth.uid == userId` to grant access to a user's own profile.\n\nFor medical reports, rather than a flat `/reports` collection, we implement a nested subcollection: `/users/{userId}/medicalReports/{reportId}`. This design choice is critical for several reasons:\n\n1.  **Authorization Independence (CRITICAL):** By nesting `medicalReports` under the user's document, the authorization context (the owner's UID) is inherently part of the document's path. This allows security rules to evaluate `request.auth.uid == userId` from the path segments without requiring any `get()` operations to fetch parent data or query document fields. This completely eliminates hierarchical authorization dependencies, making rules atomic, faster, and much easier to debug.\n\n2.  **Support for QAPs (Rules are not Filters):** This hierarchical structure is essential for enabling secure `list` operations. When a user queries `/users/their_uid/medicalReports`, the query is naturally scoped to *only* their reports. Security rules can then simply `allow list: if request.auth.uid == userId;`. This ensures that `list` operations are efficient and cannot be used to accidentally expose data or require the rules engine to act as a filter over a larger, potentially insecure, dataset. If medical reports were in a top-level collection (`/reports`), a `list` operation would have to filter on `userId`, which, while possible with rules, is less explicit and inherently less secure as it requires careful indexing and `where` clauses in queries, potentially leading to rule enforcement as a filter if not perfectly implemented.\n\n3.  **Clarity of Intent and Structural Segregation:** The structure explicitly communicates that `MedicalReport` documents belong to a specific user. All documents within `/users/{userId}/medicalReports` share the same security posture (owned by `{userId}`), avoiding mixed-access data in the same collection. The `MedicalReport` schema also includes a `userId` field; while not strictly necessary for path-based authorization in this nested structure, it serves as a valuable **denormalized invariant** to ensure data integrity, confirming ownership within the document itself.\n\nThis design ensures that every piece of data is clearly owned, authorization checks are simple path-based comparisons, and the system scales securely without relying on expensive or complex `get()` calls in security rules, fulfilling all core design principles and mandates."
+    "reasoning": "The recommended Firestore structure for MedIntel prioritizes Authorization Independence and Query-as-Permission (QAP) principles through a combination of path-based ownership and strategic denormalization. All user-specific data is organized under a top-level `users` collection, with individual user profiles residing at `/users/{userId}`. Nested subcollections (e.g., `medicalReports`, `aiMedicalSummaries`, `symptomLogs`, `healthTimelineEvents`) are then created under each user's path, forming a clear, hierarchical structure like `/users/{userId}/medicalReports/{reportId}`. This path-based approach is critical for implementing robust and easily debuggable security rules, as `request.auth.uid` can be directly matched against the `{userId}` wildcard in the path.\n\nTo achieve **Authorization Independence (CRITICAL)**, every document within these user-specific subcollections (e.g., `MedicalReport`, `AiMedicalSummary`, `SymptomLog`, `HealthTimelineEvent`) will explicitly contain a `userId` field (or `authUserId` for `UserProfile`) whose value *must* match the `{userId}` in its parent path. This denormalization eliminates the need for `get()` calls in security rules to check parent document ownership, allowing atomic operations (like creating a user profile and their first medical report in a batch) and simplifying rule logic. Rules can simply verify `request.auth.uid == resource.data.userId` and `request.auth.uid == userId` from the path, ensuring that all access decisions are made solely on the document itself and the request context.\n\nFor **QAPs (Rules are not Filters)**, this structural design is highly effective. For user-specific data, `list` queries issued to a path like `/users/{request.auth.uid}/medicalReports` are inherently secure because Firestore's query mechanism restricts results to only documents within that specific path. The security rules will only need to confirm that `request.auth.uid` matches the `{userId}` in the path, implicitly fulfilling the QAP requirement without needing to filter data at the rule level. For global data, such as the `Doctor` entity, a separate top-level collection `/doctors` is established. This collection has a distinct security posture (e.g., publicly readable, admin writable) allowing `list` operations for all users without complex filtering rules, thereby adhering to QAPs for non-user-specific data. This segregation ensures that different security requirements do not interfere with each other, simplifying rule authoring and debugging considerably."
   }
 }

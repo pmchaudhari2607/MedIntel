@@ -1,99 +1,132 @@
 rules_version = '2';
-
-/**
- * MedIntel Firestore Security Rules
- *
- * CORE PHILOSOPHY:
- * This ruleset implements a strict Path-Based Ownership model. Security is enforced primarily 
- * by comparing the authenticated user's UID against the document's location in the hierarchy.
- *
- * DATA STRUCTURE:
- * - /users/{userId}: Top-level user profile documents.
- * - /users/{userId}/medicalReports/{reportId}: Nested subcollections for medical data.
- *
- * KEY SECURITY DECISIONS:
- * 1. Authorization Independence: By nesting medical reports under the user path, we eliminate 
- *    the need for expensive `get()` calls. Ownership is verified directly from the URL path.
- * 2. Secure List Operations: Queries are naturally scoped. A user can only list documents 
- *    within their own path segment, preventing data leakage.
- * 3. Relational Integrity: On document creation, the rules enforce that internal fields 
- *    (like `userId`) match the path segment to ensure data consistency.
- * 4. Prototyping Flexibility: While authorization is strictly enforced, specific data 
- *    types and non-essential fields are not validated to allow for rapid UI/UX iteration.
- *
- * DENORMALIZATION FOR AUTHORIZATION:
- * The `userId` is stored within `MedicalReport` documents even though it's present in the path. 
- * This provides an "invariant" check, allowing rules to ensure that data is never moved 
- * or associated with the wrong user during updates.
- */
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // --- Helper Functions ---
-
-    /** 
-     * @description Checks if the request is made by an authenticated user.
+    /**
+     * MedIntel Security Rules Documentation
+     *
+     * Core Philosophy:
+     * This ruleset implements a strict user-ownership model combined with Authorization Independence. 
+     * Access is primarily governed by the user's authenticated UID matching the document path and 
+     * internal relational fields.
+     *
+     * Data Structure:
+     * - Private user data is organized under `/users/{userId}/...`.
+     * - Public medical information (Doctors) is located at the root level.
+     *
+     * Key Security Decisions:
+     * - Path-Based Authorization: We use the {userId} wildcard in the path to immediately identify 
+     *   ownership, which is more performant and secure than complex queries.
+     * - Denormalization for Authorization: Every document in a user's tree (reports, summaries, logs) 
+     *   contains a `userId` field. This allows rules to verify ownership without performing expensive 
+     *   `get()` lookups on the parent user profile.
+     * - Prototyping Mode: These rules strictly enforce "Who can access what" but remain flexible 
+     *   on "What the data looks like," facilitating rapid development while maintaining high security.
      */
+
+    // --- GLOBAL HELPER FUNCTIONS ---
+
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /** 
-     * @description Checks if the authenticated user matches the provided userId.
-     */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /** 
-     * @description Checks if the user is the owner and the document exists.
-     * Used for state-changing operations like update and delete.
-     */
+    // Combined ownership and existence check for destructive/modifying operations.
     function isExistingOwner(userId) {
-      return resource != null && isOwner(userId);
+      return isOwner(userId) && resource != null;
     }
 
-    // --- Collection Rules ---
+    // --- COLLECTION RULES ---
 
     /**
-     * @description Rules for user profile documents. Ensures users can only manage their own profile.
+     * @description Rules for the primary user profile document.
      * @path /users/{userId}
-     * @allow (create) User 'abc' creates document '/users/abc' where data.id == 'abc'.
-     * @deny (read) User 'abc' attempts to get '/users/xyz'.
-     * @principle Path-based ownership and relational integrity (id must match UID).
+     * @allow (create) if authenticated UID matches the path and the doc's authUserId field.
+     * @deny (list) if a user tries to list users other than themselves.
+     * @principle Enforces strict path-based ownership and relational integrity for user identities.
      */
     match /users/{userId} {
-      allow get, list: if isOwner(userId);
-      
-      allow create: if isOwner(userId) && request.resource.data.id == userId;
-      
-      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
-      
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.authUserId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.authUserId == resource.data.authUserId;
       allow delete: if isExistingOwner(userId);
 
       /**
-       * @description Rules for medical reports. Reports are private to the parent user.
+       * @description Rules for medical reports uploaded by a user.
        * @path /users/{userId}/medicalReports/{reportId}
-       * @allow (list) User 'abc' fetches all documents under '/users/abc/medicalReports'.
-       * @deny (update) User 'abc' tries to change the 'userId' field on an existing report.
-       * @principle Hierarchical isolation. Subcollection access inherits the owner context of the parent path.
+       * @allow (get) if user owns the parent path.
+       * @deny (create) if the internal userId field does not match the parent path ID.
+       * @principle Uses denormalized userId for authorization independence within subcollections.
        */
       match /medicalReports/{reportId} {
-        allow get, list: if isOwner(userId);
-        
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
         allow create: if isOwner(userId) && request.resource.data.userId == userId;
-        
         allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-        
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Rules for AI-generated medical summaries.
+       * @path /users/{userId}/aiMedicalSummaries/{summaryId}
+       * @allow (list) if the owner is viewing their own summaries.
+       * @deny (update) if a user attempts to change the userId associated with the summary.
+       * @principle Ensures private AI analysis is only accessible to the report owner.
+       */
+      match /aiMedicalSummaries/{summaryId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Rules for symptom logs submitted by the user.
+       * @path /users/{userId}/symptomLogs/{logId}
+       * @allow (create) if authenticated user provides their own UID in the data.
+       * @deny (delete) if the user is not the owner of the specific log path.
+       * @principle Protects sensitive symptom history using path-based and data-based constraints.
+       */
+      match /symptomLogs/{logId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+        allow delete: if isExistingOwner(userId);
+      }
+
+      /**
+       * @description Rules for the health timeline chronological events.
+       * @path /users/{userId}/healthTimelineEvents/{eventId}
+       * @allow (update) if owner changes description but keeps the userId immutable.
+       * @deny (get) if an unauthenticated user tries to access a health event.
+       * @principle Secures the aggregated health history of the patient.
+       */
+      match /healthTimelineEvents/{eventId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
         allow delete: if isExistingOwner(userId);
       }
     }
 
-    // --- Default Deny ---
-    // Explicitly deny any access to unspecified paths.
-    match /{path=**} {
-      allow read, write: if false;
+    /**
+     * @description Rules for the directory of medical doctors.
+     * @path /doctors/{doctorId}
+     * @allow (get, list) for any user, as this is public healthcare directory info.
+     * @deny (write) to all users; this collection is managed via administrative tools.
+     * @principle Provides public read access while strictly preventing unauthorized modifications.
+     */
+    match /doctors/{doctorId} {
+      allow get, list: if true;
+      // CRITICAL: Cannot implement owner-only writes. The 'Doctor' entity is missing an 'ownerId' or 'authorId' field.
+      allow create, update, delete: if false; // TODO: Add owner or admin validation once the schema includes a control field.
     }
   }
 }
