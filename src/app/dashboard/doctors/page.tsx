@@ -13,13 +13,11 @@ import {
   Navigation as NavIcon,
   Hospital,
   Loader2,
-  AlertCircle,
   KeyRound,
   PlayCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
-const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
 const MUMBAI_CENTER = { lat: 19.0760, lng: 72.8777 };
 
 const mapContainerStyle = {
@@ -59,11 +57,11 @@ const MOCK_HOSPITALS = [
 
 export default function DoctorsPage() {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-  const isInvalidKey = !apiKey || apiKey === 'YOUR_VALID_GOOGLE_MAPS_API_KEY_HERE';
+  const isInvalidKey = !apiKey || apiKey === 'YOUR_GOOGLE_MAPS_API_KEY_HERE';
 
   const [isDemoMode, setIsDemoMode] = useState(false);
   
-  // Stable loader options - apiKey must not change after initial call
+  // Use stable options for the loader to prevent "Loader must not be called again" error
   const { isLoaded, loadError } = useJsApiLoader({
     googleMapsApiKey: apiKey,
     libraries: LIBRARIES
@@ -71,17 +69,15 @@ export default function DoctorsPage() {
 
   const [map, setMap] = useState<google.maps.Map | null>(null);
   const [center, setCenter] = useState(MUMBAI_CENTER);
-  const [zoom, setZoom] = useState(12);
   const [searchTerm, setSearchTerm] = useState('');
   const [places, setPlaces] = useState<any[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<any | null>(null);
   const [isSearching, setIsSearching] = useState(false);
 
-  // Initialize data based on mode
+  // Load mock data if in demo mode
   useEffect(() => {
     if (isDemoMode) {
       setPlaces(MOCK_HOSPITALS);
-      setCenter(MUMBAI_CENTER);
     }
   }, [isDemoMode]);
 
@@ -108,14 +104,10 @@ export default function DoctorsPage() {
 
   const onMapLoad = useCallback((mapInstance: google.maps.Map) => {
     setMap(mapInstance);
-    if (!isDemoMode && center !== INDIA_CENTER) {
-      searchNearbyHospitals(mapInstance, center);
-    }
-  }, [center, searchNearbyHospitals, isDemoMode]);
+    searchNearbyHospitals(mapInstance, center);
+  }, [center, searchNearbyHospitals]);
 
   const handleCardClick = (place: any) => {
-    if (!map && !isDemoMode) return;
-    
     const lat = typeof place.geometry.location.lat === 'function' ? place.geometry.location.lat() : place.geometry.location.lat_val;
     const lng = typeof place.geometry.location.lng === 'function' ? place.geometry.location.lng() : place.geometry.location.lng_val;
     
@@ -132,15 +124,14 @@ export default function DoctorsPage() {
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
   };
 
-  // Setup view if key is invalid and not in demo mode
   if (isInvalidKey && !isDemoMode) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in px-4">
         <div className="p-8 bg-amber-50 rounded-3xl border border-amber-200 max-w-lg shadow-sm">
           <KeyRound className="w-16 h-16 text-amber-500 mx-auto mb-6" />
-          <h2 className="text-2xl font-bold text-amber-900">API Key Configuration Required</h2>
+          <h2 className="text-2xl font-bold text-amber-900">API Key Required</h2>
           <p className="text-amber-800 mt-4 text-sm leading-relaxed">
-            A valid Google Maps API key is missing. Update your <strong>.env</strong> file to enable live features.
+            Please add your key to the <strong>.env</strong> file under <strong>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</strong>.
           </p>
           
           <div className="flex flex-col gap-3 mt-8">
@@ -148,7 +139,7 @@ export default function DoctorsPage() {
               className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white h-12"
               onClick={() => window.location.reload()}
             >
-              Reload Page
+              Check Again
             </Button>
             <Button 
               variant="outline"
@@ -156,7 +147,7 @@ export default function DoctorsPage() {
               onClick={() => setIsDemoMode(true)}
             >
               <PlayCircle className="w-4 h-4 mr-2" />
-              Launch Demo Mode
+              Try Demo Mode
             </Button>
           </div>
         </div>
@@ -169,12 +160,10 @@ export default function DoctorsPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold tracking-tight">
-            Intelligent Doctor Finder 
-            {isDemoMode && <span className="ml-3 text-sm bg-primary/20 text-primary px-3 py-1 rounded-full uppercase tracking-widest font-bold">Demo Mode</span>}
+            Doctor Finder 
+            {isDemoMode && <span className="ml-3 text-sm bg-primary/20 text-primary px-3 py-1 rounded-full uppercase tracking-widest font-bold">Demo</span>}
           </h1>
-          <p className="text-muted-foreground">
-            {isDemoMode ? "Simulating hospital discovery in Mumbai." : "Real-time hospital and clinic tracking across India."}
-          </p>
+          <p className="text-muted-foreground">Find the nearest healthcare professionals and clinics.</p>
         </div>
       </div>
 
@@ -185,7 +174,7 @@ export default function DoctorsPage() {
             <Input 
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Search local clinics or medical centers..." 
+              placeholder="Search hospitals or specialists..." 
               className="h-12 pl-12 rounded-2xl bg-white border-muted shadow-sm"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && map) searchNearbyHospitals(map, center);
@@ -198,12 +187,7 @@ export default function DoctorsPage() {
             {isSearching ? (
               <div className="flex flex-col items-center justify-center py-20 gap-4">
                 <Loader2 className="w-10 h-10 animate-spin text-primary" />
-                <p className="text-muted-foreground font-medium">Fetching medical centers...</p>
-              </div>
-            ) : places.length === 0 ? (
-              <div className="text-center py-20 bg-muted/20 rounded-3xl border border-dashed">
-                <Hospital className="w-12 h-12 mx-auto text-muted-foreground mb-4 opacity-20" />
-                <p className="text-muted-foreground">No hospitals found nearby. Try searching for a specific area.</p>
+                <p className="text-muted-foreground font-medium">Searching...</p>
               </div>
             ) : (
               places.map((place, i) => (
@@ -215,44 +199,27 @@ export default function DoctorsPage() {
                   )}
                   onClick={() => handleCardClick(place)}
                 >
-                  <CardContent className="p-0 flex flex-col md:flex-row">
-                    <div className="w-full md:w-48 bg-accent/30 relative flex items-center justify-center p-6">
-                      <div className="w-20 h-20 rounded-full overflow-hidden border-4 border-white shadow-md bg-white flex items-center justify-center">
-                        {place.icon ? (
-                          <img src={place.icon} alt="Icon" className="w-10 h-10 grayscale opacity-50" />
-                        ) : (
-                          <Hospital className="w-10 h-10 text-primary" />
+                  <CardContent className="p-6 flex flex-col md:flex-row items-center gap-6">
+                    <div className="w-16 h-16 rounded-full bg-accent flex items-center justify-center shrink-0">
+                      <Hospital className="w-8 h-8 text-primary" />
+                    </div>
+                    <div className="flex-grow">
+                      <div className="flex justify-between items-start mb-2">
+                        <div>
+                          <h3 className="text-lg font-bold line-clamp-1">{place.name}</h3>
+                          <p className="text-sm text-muted-foreground">{place.vicinity}</p>
+                        </div>
+                        {place.rating && (
+                          <div className="flex items-center gap-1 text-amber-500">
+                            <Star className="w-4 h-4 fill-current" />
+                            <span className="text-sm font-bold text-foreground">{place.rating}</span>
+                          </div>
                         )}
                       </div>
-                    </div>
-                    <div className="flex-grow p-6 flex flex-col justify-between">
-                      <div>
-                        <div className="flex justify-between items-start mb-2">
-                          <div>
-                            <h3 className="text-lg font-bold group-hover:text-primary transition-colors line-clamp-1">{place.name}</h3>
-                            <p className="text-sm font-medium text-primary">{place.types?.[0]?.replace('_', ' ')}</p>
-                          </div>
-                          {place.rating && (
-                            <div className="flex items-center gap-1 text-amber-500">
-                              <Star className="w-4 h-4 fill-current" />
-                              <span className="text-sm font-bold text-foreground">{place.rating}</span>
-                            </div>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap gap-4 text-xs text-muted-foreground mb-4">
-                          <div className="flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5" />
-                            <span className="line-clamp-1">{place.vicinity}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="flex gap-2">
-                        <Button className="flex-grow rounded-xl" onClick={(e) => { e.stopPropagation(); getDirections(place); }}>
-                          <NavIcon className="w-4 h-4 mr-2" />
+                      <div className="flex gap-2 mt-4">
+                        <Button className="rounded-xl h-9 text-xs" onClick={(e) => { e.stopPropagation(); getDirections(place); }}>
+                          <NavIcon className="w-3 h-3 mr-2" />
                           Directions
-                        </Button>
-                        <Button variant="outline" className="rounded-xl border-muted" onClick={(e) => { e.stopPropagation(); handleCardClick(place); }}>
-                          View
                         </Button>
                       </div>
                     </div>
@@ -269,35 +236,13 @@ export default function DoctorsPage() {
               <GoogleMap
                 mapContainerStyle={mapContainerStyle}
                 center={center}
-                zoom={zoom}
+                zoom={13}
                 onLoad={onMapLoad}
                 options={{
                   disableDefaultUI: false,
                   zoomControl: true,
-                  styles: [
-                    {
-                      featureType: "poi.business",
-                      elementType: "labels",
-                      stylers: [{ visibility: "off" }]
-                    }
-                  ]
                 }}
               >
-                {!isDemoMode && (
-                  <Marker 
-                    position={center} 
-                    icon={{
-                      path: google.maps.SymbolPath.CIRCLE,
-                      scale: 8,
-                      fillColor: "#10b981",
-                      fillOpacity: 1,
-                      strokeWeight: 2,
-                      strokeColor: "#ffffff"
-                    }}
-                    title="Your Location"
-                  />
-                )}
-
                 {places.map((place, i) => {
                   const lat = typeof place.geometry.location.lat === 'function' ? place.geometry.location.lat() : place.geometry.location.lat_val;
                   const lng = typeof place.geometry.location.lng === 'function' ? place.geometry.location.lng() : place.geometry.location.lng_val;
@@ -307,7 +252,6 @@ export default function DoctorsPage() {
                       key={place.place_id || i}
                       position={{ lat, lng }}
                       onClick={() => setSelectedPlace(place)}
-                      title={place.name}
                     />
                   );
                 })}
@@ -320,28 +264,23 @@ export default function DoctorsPage() {
                     }}
                     onCloseClick={() => setSelectedPlace(null)}
                   >
-                    <div className="p-2 min-w-[200px]">
-                      <h4 className="font-bold text-sm mb-1">{selectedPlace.name}</h4>
-                      <p className="text-xs text-muted-foreground mb-3">{selectedPlace.vicinity}</p>
-                      <Button size="sm" className="h-7 text-[10px] rounded-lg w-full" onClick={() => getDirections(selectedPlace)}>
-                        Get Directions
+                    <div className="p-2 max-w-[200px]">
+                      <h4 className="font-bold text-sm">{selectedPlace.name}</h4>
+                      <p className="text-xs text-muted-foreground mt-1 mb-2">{selectedPlace.vicinity}</p>
+                      <Button size="sm" className="h-7 w-full text-[10px]" onClick={() => getDirections(selectedPlace)}>
+                        Directions
                       </Button>
                     </div>
                   </InfoWindow>
                 )}
               </GoogleMap>
             ) : isDemoMode ? (
-              <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-8 text-center gap-4">
-                <div className="p-6 bg-white rounded-3xl shadow-sm border border-slate-200">
-                  <Hospital className="w-12 h-12 text-primary mx-auto mb-4" />
-                  <p className="font-bold text-lg mb-2">Interactive Map Mock</p>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    In Demo Mode, hospital markers are simulated for visualization. Connect a real API key to enable live tracking.
-                  </p>
+              <div className="w-full h-full bg-slate-100 flex items-center justify-center p-8 text-center">
+                <div className="p-6 bg-white rounded-2xl shadow-sm">
+                  <Hospital className="w-10 h-10 text-primary mx-auto mb-4" />
+                  <p className="font-bold">Map Preview (Demo)</p>
+                  <p className="text-xs text-muted-foreground mt-2">Markers are visible in the list below.</p>
                 </div>
-                <Button variant="ghost" className="text-primary font-bold" onClick={() => window.location.reload()}>
-                  Use Real Map
-                </Button>
               </div>
             ) : (
               <div className="w-full h-full bg-slate-100 flex items-center justify-center">
