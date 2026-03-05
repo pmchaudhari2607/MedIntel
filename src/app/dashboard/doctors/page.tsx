@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { GoogleMap, useJsApiLoader, Marker, InfoWindow } from '@react-google-maps/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -14,8 +14,8 @@ import {
   Hospital,
   Loader2,
   AlertCircle,
-  ExternalLink,
-  KeyRound
+  KeyRound,
+  PlayCircle
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -29,50 +29,64 @@ const mapContainerStyle = {
 
 const libraries: ("places")[] = ["places"];
 
+// Mock data for Demo Mode
+const MOCK_HOSPITALS = [
+  {
+    place_id: "mock_1",
+    name: "City General Hospital",
+    vicinity: "Bandra West, Mumbai",
+    rating: 4.8,
+    types: ["hospital"],
+    geometry: { location: { lat: () => 19.0544, lng: () => 72.8402, lat_val: 19.0544, lng_val: 72.8402 } }
+  },
+  {
+    place_id: "mock_2",
+    name: "Sunrise Medical Center",
+    vicinity: "Andheri East, Mumbai",
+    rating: 4.5,
+    types: ["clinic"],
+    geometry: { location: { lat: () => 19.1136, lng: () => 72.8697, lat_val: 19.1136, lng_val: 72.8697 } }
+  },
+  {
+    place_id: "mock_3",
+    name: "Global Heart Institute",
+    vicinity: "Worli, Mumbai",
+    rating: 4.9,
+    types: ["hospital"],
+    geometry: { location: { lat: () => 19.0176, lng: () => 72.8161, lat_val: 19.0176, lng_val: 72.8161 } }
+  }
+];
+
 export default function DoctorsPage() {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  const isInvalidKey = !apiKey || apiKey === 'YOUR_VALID_GOOGLE_MAPS_API_KEY_HERE';
 
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  
   const { isLoaded, loadError } = useJsApiLoader({
-    googleMapsApiKey: apiKey || '',
+    googleMapsApiKey: isDemoMode ? '' : (apiKey || ''),
     libraries
   });
 
   const [map, setMap] = useState<google.maps.Map | null>(null);
-  const [center, setCenter] = useState(INDIA_CENTER);
-  const [zoom, setZoom] = useState(5);
+  const [center, setCenter] = useState(MUMBAI_CENTER);
+  const [zoom, setZoom] = useState(12);
   const [searchTerm, setSearchTerm] = useState('');
-  const [places, setPlaces] = useState<google.maps.places.PlaceResult[]>([]);
-  const [selectedPlace, setSelectedPlace] = useState<google.maps.places.PlaceResult | null>(null);
+  const [places, setPlaces] = useState<any[]>([]);
+  const [selectedPlace, setSelectedPlace] = useState<any | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
-  // Detect user location
+  // Initialize data based on mode
   useEffect(() => {
-    if (typeof window !== 'undefined' && navigator.geolocation) {
-      setIsLocating(true);
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          const userLoc = {
-            lat: position.coords.latitude,
-            lng: position.coords.longitude
-          };
-          setCenter(userLoc);
-          setZoom(13);
-          setIsLocating(false);
-        },
-        () => {
-          setCenter(MUMBAI_CENTER);
-          setZoom(12);
-          setIsLocating(false);
-        }
-      );
-    } else {
+    if (isDemoMode) {
+      setPlaces(MOCK_HOSPITALS);
       setCenter(MUMBAI_CENTER);
-      setZoom(12);
     }
-  }, []);
+  }, [isDemoMode]);
 
   const searchNearbyHospitals = useCallback((mapInstance: google.maps.Map, location: google.maps.LatLngLiteral) => {
+    if (isDemoMode) return;
     if (!isLoaded || !window.google) return;
 
     setIsSearching(true);
@@ -90,88 +104,63 @@ export default function DoctorsPage() {
       }
       setIsSearching(false);
     });
-  }, [isLoaded, searchTerm]);
+  }, [isLoaded, searchTerm, isDemoMode]);
 
   const onMapLoad = useCallback((mapInstance: google.maps.Map) => {
     setMap(mapInstance);
-    if (center !== INDIA_CENTER) {
+    if (!isDemoMode && center !== INDIA_CENTER) {
       searchNearbyHospitals(mapInstance, center);
     }
-  }, [center, searchNearbyHospitals]);
+  }, [center, searchNearbyHospitals, isDemoMode]);
 
-  const handleCardClick = (place: google.maps.places.PlaceResult) => {
-    if (!place.geometry?.location || !map) return;
+  const handleCardClick = (place: any) => {
+    if (!map) return;
     
-    const loc = {
-      lat: place.geometry.location.lat(),
-      lng: place.geometry.location.lng()
-    };
+    const lat = typeof place.geometry.location.lat === 'function' ? place.geometry.location.lat() : place.geometry.location.lat_val;
+    const lng = typeof place.geometry.location.lng === 'function' ? place.geometry.location.lng() : place.geometry.location.lng_val;
     
-    map.panTo(loc);
+    map.panTo({ lat, lng });
     map.setZoom(15);
     setSelectedPlace(place);
   };
 
-  const getDirections = (place: google.maps.places.PlaceResult) => {
-    if (!place.geometry?.location) return;
-    const lat = place.geometry.location.lat();
-    const lng = place.geometry.location.lng();
+  const getDirections = (place: any) => {
+    const lat = typeof place.geometry.location.lat === 'function' ? place.geometry.location.lat() : place.geometry.location.lat_val;
+    const lng = typeof place.geometry.location.lng === 'function' ? place.geometry.location.lng() : place.geometry.location.lng_val;
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
   };
 
-  if (!apiKey || apiKey === 'YOUR_VALID_GOOGLE_MAPS_API_KEY_HERE') {
+  // Error/Empty State View
+  if (isInvalidKey && !isDemoMode) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in px-4">
         <div className="p-8 bg-amber-50 rounded-3xl border border-amber-200 max-w-lg shadow-sm">
           <KeyRound className="w-16 h-16 text-amber-500 mx-auto mb-6" />
-          <h2 className="text-2xl font-bold text-amber-900">Google Maps API Key Required</h2>
+          <h2 className="text-2xl font-bold text-amber-900">API Key Configuration Required</h2>
           <p className="text-amber-800 mt-4 text-sm leading-relaxed">
-            To enable the Doctor Finder, please add a valid Google Maps API key to your <strong>.env</strong> file.
+            The Google Maps API key is missing or invalid. To use the live map, please update your <strong>.env</strong> file.
           </p>
-          <div className="bg-white/60 p-4 rounded-2xl mt-6 text-left border text-xs font-mono break-all">
+          
+          <div className="flex flex-col gap-3 mt-8">
+            <Button 
+              className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white h-12"
+              onClick={() => window.location.reload()}
+            >
+              I've updated the key, reload page
+            </Button>
+            <Button 
+              variant="outline"
+              className="w-full rounded-xl border-amber-200 text-amber-700 bg-white hover:bg-amber-50 h-12"
+              onClick={() => setIsDemoMode(true)}
+            >
+              <PlayCircle className="w-4 h-4 mr-2" />
+              Launch Demo Mode (No Key Needed)
+            </Button>
+          </div>
+
+          <div className="bg-white/60 p-4 rounded-2xl mt-6 text-left border text-[10px] font-mono break-all opacity-70">
             NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=AIza...
           </div>
-          <ul className="text-left text-amber-800 mt-6 space-y-3 text-xs list-disc pl-5">
-            <li>Ensure the key starts with <strong>AIza</strong>.</li>
-            <li>Enable <strong>Maps JavaScript API</strong> and <strong>Places API</strong> in Google Cloud Console.</li>
-            <li>Allow domains: <strong>localhost</strong>, <strong>*.firebaseapp.com</strong>, <strong>*.cloudworkstations.dev</strong>.</li>
-          </ul>
-          <Button 
-            className="mt-8 w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
-            onClick={() => window.location.reload()}
-          >
-            I've updated the key, reload page
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  if (loadError) {
-    return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
-        <div className="p-8 bg-destructive/10 rounded-3xl border border-destructive/20 max-w-lg shadow-sm">
-          <AlertCircle className="w-16 h-16 text-destructive mx-auto mb-6" />
-          <h2 className="text-2xl font-bold text-destructive">InvalidKeyMapError</h2>
-          <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-            The Google Maps API key provided is invalid or has expired.
-          </p>
-          <div className="bg-white/50 p-4 rounded-2xl mt-6 text-left border">
-            <p className="text-xs font-bold text-muted-foreground mb-2 uppercase tracking-widest">Troubleshooting Checklist:</p>
-            <ul className="text-xs text-muted-foreground space-y-2 list-disc pl-4">
-              <li>Check for typos in <strong>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</strong>.</li>
-              <li>Verify the API key is active in <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" className="underline font-bold">Cloud Console</a>.</li>
-              <li>Ensure the <strong>Maps JavaScript API</strong> is explicitly enabled.</li>
-              <li>Wait a few minutes for new keys to propagate globally.</li>
-            </ul>
-          </div>
-          <Button 
-            variant="outline" 
-            className="mt-8 w-full rounded-xl border-destructive/20 text-destructive hover:bg-destructive/10"
-            onClick={() => window.location.reload()}
-          >
-            Retry Loading
-          </Button>
         </div>
       </div>
     );
@@ -181,8 +170,13 @@ export default function DoctorsPage() {
     <div className="space-y-8 animate-fade-in">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Intelligent Doctor Finder</h1>
-          <p className="text-muted-foreground">Real-time hospital and clinic tracking across India.</p>
+          <h1 className="text-3xl font-bold tracking-tight">
+            Intelligent Doctor Finder 
+            {isDemoMode && <span className="ml-3 text-sm bg-primary/20 text-primary px-3 py-1 rounded-full uppercase tracking-widest font-bold">Demo Mode</span>}
+          </h1>
+          <p className="text-muted-foreground">
+            {isDemoMode ? "Simulating hospital discovery in Mumbai." : "Real-time hospital and clinic tracking across India."}
+          </p>
         </div>
       </div>
 
@@ -198,6 +192,7 @@ export default function DoctorsPage() {
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && map) searchNearbyHospitals(map, center);
               }}
+              disabled={isDemoMode}
             />
           </div>
 
@@ -290,37 +285,40 @@ export default function DoctorsPage() {
                   ]
                 }}
               >
-                <Marker 
-                  position={center} 
-                  icon={{
-                    path: google.maps.SymbolPath.CIRCLE,
-                    scale: 8,
-                    fillColor: "#10b981",
-                    fillOpacity: 1,
-                    strokeWeight: 2,
-                    strokeColor: "#ffffff"
-                  }}
-                  title="Your Location"
-                />
-
-                {places.map((place, i) => (
-                  <Marker
-                    key={place.place_id || i}
-                    position={{
-                      lat: place.geometry?.location?.lat() || 0,
-                      lng: place.geometry?.location?.lng() || 0
+                {!isDemoMode && (
+                  <Marker 
+                    position={center} 
+                    icon={{
+                      path: google.maps.SymbolPath.CIRCLE,
+                      scale: 8,
+                      fillColor: "#10b981",
+                      fillOpacity: 1,
+                      strokeWeight: 2,
+                      strokeColor: "#ffffff"
                     }}
-                    onClick={() => setSelectedPlace(place)}
-                    animation={selectedPlace?.place_id === place.place_id ? google.maps.Animation.BOUNCE : undefined}
-                    title={place.name}
+                    title="Your Location"
                   />
-                ))}
+                )}
 
-                {selectedPlace && selectedPlace.geometry?.location && (
+                {places.map((place, i) => {
+                  const lat = typeof place.geometry.location.lat === 'function' ? place.geometry.location.lat() : place.geometry.location.lat_val;
+                  const lng = typeof place.geometry.location.lng === 'function' ? place.geometry.location.lng() : place.geometry.location.lng_val;
+                  
+                  return (
+                    <Marker
+                      key={place.place_id || i}
+                      position={{ lat, lng }}
+                      onClick={() => setSelectedPlace(place)}
+                      title={place.name}
+                    />
+                  );
+                })}
+
+                {selectedPlace && (
                   <InfoWindow
                     position={{
-                      lat: selectedPlace.geometry.location.lat(),
-                      lng: selectedPlace.geometry.location.lng()
+                      lat: typeof selectedPlace.geometry.location.lat === 'function' ? selectedPlace.geometry.location.lat() : selectedPlace.geometry.location.lat_val,
+                      lng: typeof selectedPlace.geometry.location.lng === 'function' ? selectedPlace.geometry.location.lng() : selectedPlace.geometry.location.lng_val
                     }}
                     onCloseClick={() => setSelectedPlace(null)}
                   >
@@ -336,6 +334,17 @@ export default function DoctorsPage() {
                   </InfoWindow>
                 )}
               </GoogleMap>
+            ) : isDemoMode ? (
+              <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-8 text-center gap-4">
+                <div className="p-4 bg-white rounded-2xl shadow-sm border">
+                  <Hospital className="w-12 h-12 text-primary mx-auto mb-2" />
+                  <p className="font-bold text-sm">Interactive Map Mock</p>
+                  <p className="text-[10px] text-muted-foreground">In Demo Mode, markers are simulated for visualization.</p>
+                </div>
+                <Button variant="outline" size="sm" className="rounded-full" onClick={() => window.location.reload()}>
+                  Use Real Map (requires API Key)
+                </Button>
+              </div>
             ) : (
               <div className="w-full h-full bg-slate-100 flex items-center justify-center">
                 <Loader2 className="w-8 h-8 animate-spin text-primary opacity-20" />
