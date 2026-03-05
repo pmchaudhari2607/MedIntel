@@ -9,18 +9,25 @@ interface FirebaseClientProviderProps {
 }
 
 export function FirebaseClientProvider({ children }: FirebaseClientProviderProps) {
-  const firebaseServices = useMemo(() => {
-    // Initialize Firebase on the client side, once per component mount.
-    // This returns { firebaseApp, auth, firestore, storage }
-    return initializeFirebase();
-  }, []); // Empty dependency array ensures this runs only once on mount
+  const services = useMemo(() => {
+    try {
+      return initializeFirebase();
+    } catch (e) {
+      console.error('Failed to initialize Firebase services:', e);
+      return null;
+    }
+  }, []);
+
+  if (!services) {
+    return null; // Or a minimal fallback UI
+  }
 
   return (
     <FirebaseProvider
-      firebaseApp={firebaseServices.firebaseApp}
-      auth={firebaseServices.auth}
-      firestore={firebaseServices.firestore}
-      storage={firebaseServices.storage}
+      firebaseApp={services.firebaseApp}
+      auth={services.auth}
+      firestore={services.firestore}
+      storage={services.storage}
     >
       {children}
     </FirebaseProvider>
