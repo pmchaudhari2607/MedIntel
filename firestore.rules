@@ -1,0 +1,149 @@
+rules_version = '2';
+
+/**
+ * MedIntel Firestore Security Rules
+ *
+ * CORE PHILOSOPHY:
+ * This ruleset implements a strict User-Ownership model. Access to sensitive health data is 
+ * partitioned by the user's unique authentication ID (UID). This ensures that patients 
+ * have exclusive access to their own medical history, profiles, and AI-generated insights.
+ *
+ * DATA STRUCTURE:
+ * - /users/{userId}: The primary container for all private patient data.
+ * - /users/{userId}/profile: A single document ('profile') containing demographic info.
+ * - /users/{userId}/[subcollections]: Collections for reports, summaries, and timeline entries.
+ * - /doctors: A top-level collection containing public medical professional information.
+ *
+ * KEY SECURITY DECISIONS:
+ * 1. Authorization Independence: Every document in a user's subcollection contains a denormalized 
+ *    'patientId' or 'id' field. Rules verify that this internal ID matches the URL path and 
+ *    the authenticated user's UID. This avoids expensive cross-document lookups (get() calls).
+ * 2. Immutable Ownership: Once a document is created, the fields linking it to a specific user 
+ *    (e.g., patientId) are made immutable to prevent data hijacking.
+ * 3. Prototyping Flexibility: While authorization is strictly enforced, the specific shape 
+ *    of health data (e.g., specific symptoms or medication names) is not validated to allow 
+ *    for rapid development and iteration of the medical features.
+ * 4. Global Read Access: The /doctors collection is readable by all authenticated users to 
+ *    support the "Doctor Finder" feature, but is strictly read-only for standard users.
+ */
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- GLOBAL HELPER FUNCTIONS ---
+
+    /** Checks if the request is from an authenticated user. */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /** Checks if the authenticated user's UID matches the provided userId. */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /** Checks if the authenticated user is the owner and the document exists. */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    // --- COLLECTION RULES ---
+
+    /**
+     * @description Rules for the user's core profile information.
+     * @path /users/{userId}/profile
+     * @allow Authenticated user (create) where request.resource.data.id == 'user123'.
+     * @deny User 'abc' attempting to (get) /users/xyz/profile.
+     * @principle Enforces self-creation and strict ownership of personal demographic data.
+     */
+    match /users/{userId}/profile {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Rules for uploaded medical report metadata.
+     * @path /users/{userId}/medicalReports/{reportId}
+     * @allow User 'user123' (list) from /users/user123/medicalReports.
+     * @deny User 'user123' (create) with 'patientId' set to 'otherUser'.
+     * @principle Validates relational integrity by matching internal patientId to the path and auth UID.
+     */
+    match /users/{userId}/medicalReports/{reportId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.patientId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.patientId == resource.data.patientId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Rules for AI-generated medical summaries.
+     * @path /users/{userId}/medicalSummaries/{summaryId}
+     * @allow User 'user123' (get) their own AI analysis summary.
+     * @deny Any user (update) where they attempt to change the patientId field.
+     * @principle Ensures sensitive AI insights remain private to the patient.
+     */
+    match /users/{userId}/medicalSummaries/{summaryId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.patientId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.patientId == resource.data.patientId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Rules for user interactions with the symptom checker.
+     * @path /users/{userId}/symptomChecks/{symptomCheckId}
+     * @allow User 'user123' (create) a new symptom check log.
+     * @deny Unauthenticated user (list) symptom checks.
+     * @principle Protects the history of symptom inquiries and AI suggestions.
+     */
+    match /users/{userId}/symptomChecks/{symptomCheckId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.patientId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.patientId == resource.data.patientId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Rules for the chronological health timeline.
+     * @path /users/{userId}/healthTimeline/{entryId}
+     * @allow User 'user123' (list) their chronological health events.
+     * @deny User 'user123' (delete) a timeline entry belonging to 'user456'.
+     * @principle Restricts health timeline access to the data owner.
+     */
+    match /users/{userId}/healthTimeline/{entryId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.patientId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.patientId == resource.data.patientId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Global directory of medical professionals.
+     * @path /doctors/{doctorId}
+     * @allow Any signed-in user (list) doctors for recommendations.
+     * @deny Any standard user (create) or (update) a doctor record.
+     * @principle Provides broad read access for service discovery while preventing unauthorized edits.
+     */
+    match /doctors/{doctorId} {
+      allow get, list: if isSignedIn();
+      // CRITICAL: Cannot implement owner-only writes. The 'Doctor' entity is missing an 'ownerId' or 'authorId' field.
+      allow create, update, delete: if false; // TODO: Add owner validation once the schema is updated with an ownership field.
+    }
+  }
+}
+
+/**
+ * DEVELOPER NOTES (Prototyping Mode):
+ * 1. Form validation for fields like 'email', 'fullName', and 'age' is handled
+ *    at the application/UI level for better UX.
+ * 2. This ruleset does not enforce specific data types (string, number, etc.)
+ *    to allow for fast changes to the medical data schema.
+ * 3. Security focus is entirely on ensuring user A cannot read or write user B's data.
+ */
