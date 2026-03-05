@@ -60,10 +60,11 @@ const MOCK_HOSPITALS = [
 
 export default function DoctorsPage() {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
-  const isInvalidKey = !apiKey || apiKey === 'YOUR_GOOGLE_MAPS_API_KEY_HERE';
+  const isInvalidKey = !apiKey || apiKey.includes('YOUR_');
 
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [userLocation, setUserLocation] = useState<google.maps.LatLngLiteral | null>(null);
   
   const { isLoaded, loadError } = useJsApiLoader({
     googleMapsApiKey: apiKey,
@@ -71,11 +72,30 @@ export default function DoctorsPage() {
   });
 
   const [map, setMap] = useState<google.maps.Map | null>(null);
-  const [center, setCenter] = useState(MUMBAI_CENTER);
   const [searchTerm, setSearchTerm] = useState('');
   const [places, setPlaces] = useState<any[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<any | null>(null);
   const [isSearching, setIsSearching] = useState(false);
+
+  // Attempt to get user location
+  useEffect(() => {
+    if ("geolocation" in navigator && !isDemoMode) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          setUserLocation({
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          });
+        },
+        () => {
+          console.log("Geolocation access denied, using default.");
+          setUserLocation(MUMBAI_CENTER);
+        }
+      );
+    } else {
+      setUserLocation(MUMBAI_CENTER);
+    }
+  }, [isDemoMode]);
 
   // Load mock data if in demo mode
   useEffect(() => {
@@ -119,8 +139,10 @@ export default function DoctorsPage() {
 
   const onMapLoad = useCallback((mapInstance: google.maps.Map) => {
     setMap(mapInstance);
-    searchNearbyHospitals(mapInstance, center);
-  }, [center, searchNearbyHospitals]);
+    if (userLocation) {
+      searchNearbyHospitals(mapInstance, userLocation);
+    }
+  }, [userLocation, searchNearbyHospitals]);
 
   const handleCardClick = (place: any) => {
     const lat = typeof place.geometry.location.lat === 'function' ? place.geometry.location.lat() : place.geometry.location.lat_val;
@@ -139,7 +161,7 @@ export default function DoctorsPage() {
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
   };
 
-  if ((isInvalidKey || apiError) && !isDemoMode) {
+  if ((isInvalidKey || apiError || loadError) && !isDemoMode) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[70vh] space-y-8 text-center animate-fade-in px-4">
         <div className="p-10 bg-white rounded-[2.5rem] border shadow-2xl max-w-2xl w-full">
@@ -147,7 +169,9 @@ export default function DoctorsPage() {
             <KeyRound className="w-10 h-10 text-amber-600" />
           </div>
           
-          <h2 className="text-3xl font-bold text-foreground">Google Maps Setup Required</h2>
+          <h2 className="text-3xl font-bold text-foreground">
+            {apiError === 'Legacy API Not Enabled' ? 'Places API Not Enabled' : 'Google Maps Setup Required'}
+          </h2>
           
           <div className="mt-8 space-y-6 text-left">
             <div className="bg-amber-50 p-5 rounded-2xl border border-amber-100">
@@ -162,11 +186,11 @@ export default function DoctorsPage() {
                 </li>
                 <li className="flex items-start gap-3">
                   <div className="w-5 h-5 rounded-full bg-amber-200 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-black">2</div>
-                  <span>Enable <b>Places API</b> (Note: You must enable the legacy "Places API", not just "Places API (New)")</span>
+                  <span>Enable the standard <b>Places API</b> (Note: Must be the legacy "Places API", not just the New one)</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <div className="w-5 h-5 rounded-full bg-amber-200 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-black">3</div>
-                  <span>Add your key to <b>.env</b> file under <b>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</b></span>
+                  <span>Ensure your API key is correctly saved in the <b>.env</b> file</span>
                 </li>
               </ul>
             </div>
@@ -227,7 +251,7 @@ export default function DoctorsPage() {
               placeholder="Search hospitals or specialists (e.g. Cardiologist, Dentist)..." 
               className="h-14 pl-12 rounded-2xl bg-white border-muted shadow-sm focus:ring-2 focus:ring-primary/20"
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && map) searchNearbyHospitals(map, center);
+                if (e.key === 'Enter' && map && userLocation) searchNearbyHospitals(map, userLocation);
               }}
               disabled={isDemoMode}
             />
@@ -295,7 +319,7 @@ export default function DoctorsPage() {
             {isLoaded ? (
               <GoogleMap
                 mapContainerStyle={mapContainerStyle}
-                center={center}
+                center={userLocation || MUMBAI_CENTER}
                 zoom={13}
                 onLoad={onMapLoad}
                 options={{
@@ -375,4 +399,3 @@ export default function DoctorsPage() {
     </div>
   );
 }
-
