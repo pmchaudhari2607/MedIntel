@@ -124,14 +124,17 @@ export default function DoctorsPage() {
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
         <div className="p-8 bg-amber-50 rounded-3xl border border-amber-200 max-w-lg shadow-sm">
           <KeyRound className="w-16 h-16 text-amber-500 mx-auto mb-6" />
-          <h2 className="text-2xl font-bold text-amber-900">API Key Configuration Required</h2>
+          <h2 className="text-2xl font-bold text-amber-900">Google Maps API Key Required</h2>
           <p className="text-amber-800 mt-4 text-sm leading-relaxed">
-            The Google Maps API key is either missing or invalid. To fix the <strong>InvalidKeyMapError</strong>:
+            To enable the Doctor Finder, please add a valid Google Maps API key to your <strong>.env</strong> file.
           </p>
+          <div className="bg-white/60 p-4 rounded-2xl mt-6 text-left border text-xs font-mono break-all">
+            NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=AIza...
+          </div>
           <ul className="text-left text-amber-800 mt-6 space-y-3 text-xs list-disc pl-5">
-            <li>Ensure <strong>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</strong> is set in your <code className="bg-amber-100 px-1 rounded">.env</code> file.</li>
-            <li>Verify the key exists in your <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" className="underline font-bold">Google Cloud Console</a>.</li>
-            <li>Check that the key has no restrictions preventing it from loading on this domain.</li>
+            <li>Ensure the key starts with <strong>AIza</strong>.</li>
+            <li>Enable <strong>Maps JavaScript API</strong> and <strong>Places API</strong> in Google Cloud Console.</li>
+            <li>Allow domains: <strong>localhost</strong>, <strong>*.firebaseapp.com</strong>, <strong>*.cloudworkstations.dev</strong>.</li>
           </ul>
           <Button 
             className="mt-8 w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
@@ -149,25 +152,25 @@ export default function DoctorsPage() {
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
         <div className="p-8 bg-destructive/10 rounded-3xl border border-destructive/20 max-w-lg shadow-sm">
           <AlertCircle className="w-16 h-16 text-destructive mx-auto mb-6" />
-          <h2 className="text-2xl font-bold text-destructive">Maps Loading Error</h2>
+          <h2 className="text-2xl font-bold text-destructive">InvalidKeyMapError</h2>
           <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
-            Google Maps failed to load. This is often due to an invalid key or missing API permissions.
+            The Google Maps API key provided is invalid or has expired.
           </p>
           <div className="bg-white/50 p-4 rounded-2xl mt-6 text-left border">
-            <p className="text-xs font-bold text-muted-foreground mb-2 uppercase tracking-widest">Troubleshooting Steps:</p>
-            <ol className="text-xs text-muted-foreground space-y-2 list-decimal pl-4">
-              <li>Enable <strong>Maps JavaScript API</strong> and <strong>Places API</strong> in the Cloud Console.</li>
-              <li>Ensure the domain <code className="bg-muted px-1 rounded">*.cloudworkstations.dev</code> is allowed if using restrictions.</li>
-              <li>Wait 5 minutes after enabling APIs for the changes to propagate.</li>
-            </ol>
+            <p className="text-xs font-bold text-muted-foreground mb-2 uppercase tracking-widest">Troubleshooting Checklist:</p>
+            <ul className="text-xs text-muted-foreground space-y-2 list-disc pl-4">
+              <li>Check for typos in <strong>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</strong>.</li>
+              <li>Verify the API key is active in <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" className="underline font-bold">Cloud Console</a>.</li>
+              <li>Ensure the <strong>Maps JavaScript API</strong> is explicitly enabled.</li>
+              <li>Wait a few minutes for new keys to propagate globally.</li>
+            </ul>
           </div>
           <Button 
             variant="outline" 
             className="mt-8 w-full rounded-xl border-destructive/20 text-destructive hover:bg-destructive/10"
-            onClick={() => window.open('https://console.cloud.google.com/google/maps-apis/overview', '_blank')}
+            onClick={() => window.location.reload()}
           >
-            <ExternalLink className="w-4 h-4 mr-2" />
-            Go to Cloud Console
+            Retry Loading
           </Button>
         </div>
       </div>
