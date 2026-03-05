@@ -1,22 +1,132 @@
+
 "use client";
 
-import { useState } from 'react';
-import Link from 'next/link';
+import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { Activity, ChevronRight, ChevronLeft, User, HeartPulse } from 'lucide-react';
+import { 
+  Form, 
+  FormControl, 
+  FormField, 
+  FormItem, 
+  FormLabel, 
+  FormMessage 
+} from '@/components/ui/form';
+import { Activity, ChevronRight, ChevronLeft, User, HeartPulse, Loader2 } from 'lucide-react';
+import { useUser, useFirestore } from '@/firebase';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
+
+const onboardingSchema = z.object({
+  fullName: z.string().min(1, "Full name is required."),
+  age: z.coerce.number().min(1, "Age must be at least 1.").max(120, "Please enter a valid age."),
+  gender: z.string().min(1, "Please select your gender."),
+  city: z.string().min(1, "City is required."),
+  bloodGroup: z.string().optional(),
+  existingDiseases: z.string().optional(),
+  allergies: z.string().optional(),
+  currentMedications: z.string().optional(),
+});
+
+type OnboardingValues = z.infer<typeof onboardingSchema>;
 
 export default function OnboardingPage() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const { user, isUserLoading } = useUser();
+  const db = useFirestore();
   const [step, setStep] = useState(1);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const totalSteps = 2;
 
-  const nextStep = () => setStep(prev => Math.min(prev + 1, totalSteps));
+  const form = useForm<OnboardingValues>({
+    resolver: zodResolver(onboardingSchema),
+    defaultValues: {
+      fullName: '',
+      age: undefined,
+      gender: '',
+      city: '',
+      bloodGroup: '',
+      existingDiseases: '',
+      allergies: '',
+      currentMedications: '',
+    },
+    mode: 'onChange'
+  });
+
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [user, isUserLoading, router]);
+
+  const nextStep = async () => {
+    const fieldsToValidate = step === 1 
+      ? ['fullName', 'age', 'gender', 'city'] as const
+      : [] as const;
+    
+    const isValid = await form.trigger(fieldsToValidate);
+    if (isValid) {
+      setStep(prev => Math.min(prev + 1, totalSteps));
+    }
+  };
+
   const prevStep = () => setStep(prev => Math.max(prev - 1, 1));
+
+  const onSubmit = async (values: OnboardingValues) => {
+    if (!user) return;
+    setIsSubmitting(true);
+    
+    try {
+      const userProfile = {
+        id: user.uid,
+        email: user.email,
+        fullName: values.fullName,
+        age: values.age,
+        gender: values.gender,
+        city: values.city,
+        bloodGroup: values.bloodGroup || '',
+        existingDiseases: values.existingDiseases ? values.existingDiseases.split(',').map(s => s.trim()) : [],
+        allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()) : [],
+        currentMedications: values.currentMedications ? values.currentMedications.split(',').map(s => s.trim()) : [],
+        mobileNumber: '', // Placeholder for later update
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+
+      await setDoc(doc(db, 'users', user.uid), userProfile);
+      
+      toast({
+        title: "Profile Completed",
+        description: "Your health profile has been successfully saved.",
+      });
+      router.push('/dashboard');
+    } catch (error: any) {
+      toast({
+        title: "Error Saving Profile",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (isUserLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen gradient-bg flex flex-col">
@@ -46,107 +156,187 @@ export default function OnboardingPage() {
             </p>
           </div>
 
-          <Card className="glass border-none shadow-2xl animate-fade-in">
-            {step === 1 ? (
-              <>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <User className="w-5 h-5 text-primary" />
-                    Basic Information
-                  </CardTitle>
-                  <CardDescription>Tell us a bit about yourself to personalize your health experience.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="grid md:grid-cols-2 gap-6">
-                    <div className="space-y-2">
-                      <Label>Full Name</Label>
-                      <Input placeholder="John Doe" className="rounded-xl" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Age</Label>
-                      <Input type="number" placeholder="30" className="rounded-xl" />
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Gender</Label>
-                      <Select>
-                        <SelectTrigger className="rounded-xl">
-                          <SelectValue placeholder="Select gender" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="male">Male</SelectItem>
-                          <SelectItem value="female">Female</SelectItem>
-                          <SelectItem value="other">Other</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Blood Group (Optional)</Label>
-                      <Select>
-                        <SelectTrigger className="rounded-xl">
-                          <SelectValue placeholder="Select" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="a+">A+</SelectItem>
-                          <SelectItem value="a-">A-</SelectItem>
-                          <SelectItem value="b+">B+</SelectItem>
-                          <SelectItem value="b-">B-</SelectItem>
-                          <SelectItem value="o+">O+</SelectItem>
-                          <SelectItem value="o-">O-</SelectItem>
-                          <SelectItem value="ab+">AB+</SelectItem>
-                          <SelectItem value="ab-">AB-</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Location (City)</Label>
-                    <Input placeholder="San Francisco, CA" className="rounded-xl" />
-                  </div>
-                  <div className="flex justify-end pt-4">
-                    <Button onClick={nextStep} className="rounded-full px-8">
-                      Continue
-                      <ChevronRight className="ml-2 w-4 h-4" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </>
-            ) : (
-              <>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <HeartPulse className="w-5 h-5 text-primary" />
-                    Health History
-                  </CardTitle>
-                  <CardDescription>This information helps our AI provide more accurate guidance.</CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-6">
-                  <div className="space-y-2">
-                    <Label>Existing Conditions / Chronic Diseases</Label>
-                    <Textarea placeholder="Diabetes, Hypertension, etc." className="rounded-xl min-h-[80px]" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Allergies</Label>
-                    <Textarea placeholder="Penicillin, Peanuts, Pollen, etc." className="rounded-xl min-h-[80px]" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Current Medications</Label>
-                    <Textarea placeholder="List any medications you're currently taking..." className="rounded-xl min-h-[80px]" />
-                  </div>
-                  <div className="flex justify-between pt-4">
-                    <Button variant="ghost" onClick={prevStep} className="rounded-full">
-                      <ChevronLeft className="mr-2 w-4 h-4" />
-                      Back
-                    </Button>
-                    <Link href="/dashboard">
-                      <Button className="rounded-full px-8">
-                        Complete Setup
-                        <ChevronRight className="ml-2 w-4 h-4" />
-                      </Button>
-                    </Link>
-                  </div>
-                </CardContent>
-              </>
-            )}
+          <Card className="glass border-none shadow-2xl animate-fade-in overflow-hidden">
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)}>
+                {step === 1 ? (
+                  <>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <User className="w-5 h-5 text-primary" />
+                        Basic Information
+                      </CardTitle>
+                      <CardDescription>Tell us a bit about yourself to personalize your health experience.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <div className="grid md:grid-cols-2 gap-6">
+                        <FormField
+                          control={form.control}
+                          name="fullName"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Full Name</FormLabel>
+                              <FormControl>
+                                <Input placeholder="John Doe" className="rounded-xl" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="age"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Age</FormLabel>
+                              <FormControl>
+                                <Input type="number" placeholder="30" className="rounded-xl" {...field} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="gender"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Gender</FormLabel>
+                              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                <FormControl>
+                                  <SelectTrigger className="rounded-xl">
+                                    <SelectValue placeholder="Select gender" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="male">Male</SelectItem>
+                                  <SelectItem value="female">Female</SelectItem>
+                                  <SelectItem value="other">Other</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                        <FormField
+                          control={form.control}
+                          name="bloodGroup"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Blood Group (Optional)</FormLabel>
+                              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                <FormControl>
+                                  <SelectTrigger className="rounded-xl">
+                                    <SelectValue placeholder="Select" />
+                                  </SelectTrigger>
+                                </FormControl>
+                                <SelectContent>
+                                  <SelectItem value="A+">A+</SelectItem>
+                                  <SelectItem value="A-">A-</SelectItem>
+                                  <SelectItem value="B+">B+</SelectItem>
+                                  <SelectItem value="B-">B-</SelectItem>
+                                  <SelectItem value="O+">O+</SelectItem>
+                                  <SelectItem value="O-">O-</SelectItem>
+                                  <SelectItem value="AB+">AB+</SelectItem>
+                                  <SelectItem value="AB-">AB-</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                      <FormField
+                        control={form.control}
+                        name="city"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Location (City)</FormLabel>
+                            <FormControl>
+                              <Input placeholder="San Francisco, CA" className="rounded-xl" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <div className="flex justify-end pt-4">
+                        <Button 
+                          type="button" 
+                          onClick={nextStep} 
+                          className="rounded-full px-8"
+                          disabled={!form.getValues('fullName') || !form.getValues('age') || !form.getValues('gender') || !form.getValues('city')}
+                        >
+                          Continue
+                          <ChevronRight className="ml-2 w-4 h-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </>
+                ) : (
+                  <>
+                    <CardHeader>
+                      <CardTitle className="flex items-center gap-2">
+                        <HeartPulse className="w-5 h-5 text-primary" />
+                        Health History
+                      </CardTitle>
+                      <CardDescription>This information helps our AI provide more accurate guidance. (Optional)</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-6">
+                      <FormField
+                        control={form.control}
+                        name="existingDiseases"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Existing Conditions / Chronic Diseases</FormLabel>
+                            <FormControl>
+                              <Textarea placeholder="Diabetes, Hypertension, etc. (Separate with commas)" className="rounded-xl min-h-[80px]" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="allergies"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Allergies</FormLabel>
+                            <FormControl>
+                              <Textarea placeholder="Penicillin, Peanuts, Pollen, etc. (Separate with commas)" className="rounded-xl min-h-[80px]" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="currentMedications"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Current Medications</FormLabel>
+                            <FormControl>
+                              <Textarea placeholder="List any medications you're currently taking... (Separate with commas)" className="rounded-xl min-h-[80px]" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                      <div className="flex justify-between pt-4">
+                        <Button variant="ghost" type="button" onClick={prevStep} className="rounded-full">
+                          <ChevronLeft className="mr-2 w-4 h-4" />
+                          Back
+                        </Button>
+                        <Button type="submit" className="rounded-full px-8" disabled={isSubmitting}>
+                          {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                          Complete Setup
+                          <ChevronRight className="ml-2 w-4 h-4" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </>
+                )}
+              </form>
+            </Form>
           </Card>
         </div>
       </main>

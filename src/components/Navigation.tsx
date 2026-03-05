@@ -1,7 +1,8 @@
+
 "use client";
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { 
   LayoutDashboard, 
   Stethoscope, 
@@ -14,9 +15,15 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/firebase';
+import { signOut } from 'firebase/auth';
+import { useToast } from '@/hooks/use-toast';
 
 export function Navigation() {
   const pathname = usePathname();
+  const router = useRouter();
+  const auth = useAuth();
+  const { toast } = useToast();
 
   const navItems = [
     { name: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" />, href: '/dashboard' },
@@ -25,6 +32,23 @@ export function Navigation() {
     { name: 'Doctors', icon: <MapPin className="w-5 h-5" />, href: '/dashboard/doctors' },
     { name: 'Timeline', icon: <CalendarDays className="w-5 h-5" />, href: '/dashboard/timeline' },
   ];
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      toast({
+        title: "Signed Out",
+        description: "You have been successfully signed out.",
+      });
+      router.push('/login');
+    } catch (error: any) {
+      toast({
+        title: "Error signing out",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
 
   return (
     <>
@@ -58,12 +82,14 @@ export function Navigation() {
         </nav>
 
         <div className="p-4 mt-auto">
-          <Link href="/">
-            <Button variant="ghost" className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive rounded-xl">
-              <LogOut className="w-5 h-5" />
-              Sign Out
-            </Button>
-          </Link>
+          <Button 
+            variant="ghost" 
+            className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive rounded-xl"
+            onClick={handleSignOut}
+          >
+            <LogOut className="w-5 h-5" />
+            Sign Out
+          </Button>
         </div>
       </aside>
 
@@ -95,9 +121,11 @@ export function Navigation() {
           </div>
           <span className="text-lg font-bold tracking-tight">MedIntel</span>
         </div>
-        <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center">
-          <UserRound className="w-5 h-5 text-primary" />
-        </div>
+        <Link href="/dashboard/profile">
+          <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center">
+            <UserRound className="w-5 h-5 text-primary" />
+          </div>
+        </Link>
       </div>
     </>
   );
