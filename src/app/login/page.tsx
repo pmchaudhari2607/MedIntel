@@ -53,11 +53,8 @@ export default function LoginPage() {
     mode: 'all'
   });
 
-  useEffect(() => {
-    if (user && !isUserLoading && !isSubmitting && !isRedirecting) {
-      checkProfileAndRedirect(user.uid);
-    }
-  }, [user, isUserLoading, isSubmitting, isRedirecting]);
+  // Removed automatic redirect useEffect to prevent premature navigation on focus or mount
+  // Navigation now only happens via explicit button clicks (Login or Google)
 
   const checkProfileAndRedirect = async (uid: string) => {
     setIsRedirecting(true);
@@ -83,7 +80,6 @@ export default function LoginPage() {
         title: "Login Successful",
         description: "Welcome back to MedIntel!",
       });
-      // Explicitly check profile after manual login
       await checkProfileAndRedirect(userCredential.user.uid);
     } catch (error: any) {
       toast({
@@ -130,7 +126,13 @@ export default function LoginPage() {
         </CardHeader>
         <CardContent className="space-y-4">
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(handleEmailLogin)} className="space-y-4">
+            <form 
+              onSubmit={(e) => {
+                e.preventDefault();
+                form.handleSubmit(handleEmailLogin)(e);
+              }} 
+              className="space-y-4"
+            >
               <FormField
                 control={form.control}
                 name="email"
@@ -193,6 +195,7 @@ export default function LoginPage() {
 
           <div className="grid grid-cols-1 gap-4">
             <Button 
+              type="button"
               variant="outline" 
               className="h-11 rounded-xl bg-white/50 border-white/20"
               onClick={handleGoogleLogin}
