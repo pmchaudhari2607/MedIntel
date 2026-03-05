@@ -8,7 +8,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
@@ -22,7 +21,8 @@ import {
 } from '@/components/ui/form';
 import { Activity, ChevronRight, ChevronLeft, User, HeartPulse, Loader2 } from 'lucide-react';
 import { useUser, useFirestore } from '@/firebase';
-import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { doc } from 'firebase/firestore';
+import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { useToast } from '@/hooks/use-toast';
 
 const onboardingSchema = z.object({
@@ -51,7 +51,7 @@ export default function OnboardingPage() {
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
       fullName: '',
-      age: '' as any,
+      age: 0,
       gender: '',
       city: '',
       bloodGroup: '',
@@ -81,50 +81,39 @@ export default function OnboardingPage() {
 
   const prevStep = () => setStep(prev => Math.max(prev - 1, 1));
 
-  const onSubmit = async (values: OnboardingValues) => {
+  const onSubmit = (values: OnboardingValues) => {
     if (!user) return;
     setIsSubmitting(true);
     
-    try {
-      const userProfile = {
-        id: user.uid,
-        email: user.email,
-        fullName: values.fullName,
-        age: values.age,
-        gender: values.gender,
-        city: values.city,
-        bloodGroup: values.bloodGroup || '',
-        existingDiseases: values.existingDiseases ? values.existingDiseases.split(',').map(s => s.trim()) : [],
-        allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()) : [],
-        currentMedications: values.currentMedications ? values.currentMedications.split(',').map(s => s.trim()) : [],
-        mobileNumber: '',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
+    const userProfile = {
+      id: user.uid,
+      email: user.email,
+      fullName: values.fullName,
+      age: values.age,
+      gender: values.gender,
+      city: values.city,
+      bloodGroup: values.bloodGroup || '',
+      existingDiseases: values.existingDiseases ? values.existingDiseases.split(',').map(s => s.trim()).filter(Boolean) : [],
+      allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()).filter(Boolean) : [],
+      currentMedications: values.currentMedications ? values.currentMedications.split(',').map(s => s.trim()).filter(Boolean) : [],
+      mobileNumber: '',
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
 
-      await setDoc(doc(db, 'users', user.uid), userProfile);
-      
-      toast({
-        title: "Profile Completed",
-        description: "Your health profile has been successfully saved.",
-      });
-      router.push('/dashboard');
-    } catch (error: any) {
-      toast({
-        title: "Error Saving Profile",
-        description: error.message,
-        variant: "destructive",
-      });
-      setIsSubmitting(false);
-    }
+    const userRef = doc(db, 'users', user.uid);
+    
+    // Non-blocking write leveraging latency compensation
+    setDocumentNonBlocking(userRef, userProfile, { merge: true });
+
+    toast({
+      title: "Profile Completed",
+      description: "Welcome to MedIntel! Your health profile is now active.",
+    });
+
+    // Redirect immediately to the dashboard
+    router.push('/dashboard');
   };
-
-  const isStep1Valid = !!(
-    form.watch('fullName') && 
-    form.watch('age') && 
-    form.watch('gender') && 
-    form.watch('city')
-  );
 
   if (isUserLoading) {
     return (
@@ -149,15 +138,15 @@ export default function OnboardingPage() {
         <div className="w-full max-w-2xl">
           <div className="mb-8 flex flex-col items-center">
             <div className="flex items-center gap-4 mb-4">
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${step >= 1 ? 'bg-primary text-white' : 'bg-muted text-muted-foreground'}`}>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${step >= 1 ? 'bg-primary text-white' : 'bg-muted text-muted-foreground'}`}>
                 1
               </div>
-              <div className={`h-1 w-12 rounded-full ${step >= 2 ? 'bg-primary' : 'bg-muted'}`}></div>
-              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${step >= 2 ? 'bg-primary text-white' : 'bg-muted text-muted-foreground'}`}>
+              <div className={`h-1 w-12 rounded-full transition-colors ${step >= 2 ? 'bg-primary' : 'bg-muted'}`}></div>
+              <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${step >= 2 ? 'bg-primary text-white' : 'bg-muted text-muted-foreground'}`}>
                 2
               </div>
             </div>
-            <p className="text-sm font-bold text-muted-foreground uppercase tracking-widest">
+            <p className="text-xs font-bold text-muted-foreground uppercase tracking-widest">
               Step {step} of {totalSteps}: {step === 1 ? 'Personal Info' : 'Health History'}
             </p>
           </div>
@@ -270,7 +259,7 @@ export default function OnboardingPage() {
                           type="button" 
                           onClick={nextStep} 
                           className="rounded-full px-8"
-                          disabled={!isStep1Valid}
+                          disabled={!form.formState.isValid && step === 1}
                         >
                           Continue
                           <ChevronRight className="ml-2 w-4 h-4" />

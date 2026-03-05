@@ -1,10 +1,15 @@
 
 "use client";
 
+import { useEffect, useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import * as z from 'zod';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { 
   User, 
   Settings, 
@@ -14,7 +19,8 @@ import {
   ChevronRight,
   LogOut,
   Camera,
-  Loader2
+  Loader2,
+  CheckCircle2
 } from 'lucide-react';
 import Image from 'next/image';
 import { useAuth, useUser, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
@@ -22,6 +28,16 @@ import { signOut } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { doc } from 'firebase/firestore';
+import { updateDocumentNonBlocking } from '@/firebase/non-blocking-updates';
+
+const profileSchema = z.object({
+  fullName: z.string().min(1, "Full name is required."),
+  age: z.coerce.number().min(1).max(120),
+  city: z.string().min(1, "City is required."),
+  bloodGroup: z.string().optional(),
+});
+
+type ProfileValues = z.infer<typeof profileSchema>;
 
 export default function ProfilePage() {
   const { user, isUserLoading } = useUser();
@@ -29,6 +45,7 @@ export default function ProfilePage() {
   const db = useFirestore();
   const router = useRouter();
   const { toast } = useToast();
+  const [isSaving, setIsSaving] = useState(false);
 
   const userDocRef = useMemoFirebase(() => {
     if (!user) return null;
@@ -36,6 +53,27 @@ export default function ProfilePage() {
   }, [db, user]);
 
   const { data: profile, isLoading: isProfileLoading } = useDoc(userDocRef);
+
+  const form = useForm<ProfileValues>({
+    resolver: zodResolver(profileSchema),
+    defaultValues: {
+      fullName: '',
+      age: 0,
+      city: '',
+      bloodGroup: '',
+    },
+  });
+
+  useEffect(() => {
+    if (profile) {
+      form.reset({
+        fullName: profile.fullName || '',
+        age: profile.age || 0,
+        city: profile.city || '',
+        bloodGroup: profile.bloodGroup || '',
+      });
+    }
+  }, [profile, form]);
 
   const handleSignOut = async () => {
     try {
@@ -52,6 +90,24 @@ export default function ProfilePage() {
         variant: "destructive",
       });
     }
+  };
+
+  const onUpdateProfile = (values: ProfileValues) => {
+    if (!user || !userDocRef) return;
+    
+    setIsSaving(true);
+    updateDocumentNonBlocking(userDocRef, {
+      ...values,
+      updatedAt: new Date().toISOString(),
+    });
+
+    toast({
+      title: "Profile Updated",
+      description: "Your changes have been saved successfully.",
+    });
+    
+    // Simulate a brief delay for UI feedback
+    setTimeout(() => setIsSaving(false), 800);
   };
 
   if (isUserLoading || isProfileLoading) {
@@ -92,15 +148,15 @@ export default function ProfilePage() {
               </div>
               <div className="w-full grid grid-cols-3 gap-2 mt-6 pt-6 border-t">
                 <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Age</p>
+                  <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest mb-1">Age</p>
                   <p className="font-bold">{profile?.age || '--'}</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Blood</p>
+                  <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest mb-1">Blood</p>
                   <p className="font-bold text-destructive">{profile?.bloodGroup || '--'}</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">City</p>
+                  <p className="text-[10px] text-muted-foreground uppercase font-bold tracking-widest mb-1">City</p>
                   <p className="font-bold text-primary truncate px-1">{profile?.city || '--'}</p>
                 </div>
               </div>
@@ -139,28 +195,62 @@ export default function ProfilePage() {
               <CardTitle>Personal Information</CardTitle>
               <CardDescription>Manage your primary account details.</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label>Full Name</Label>
-                <Input defaultValue={profile?.fullName || ''} className="rounded-xl" placeholder="Your full name" />
-              </div>
-              <div className="space-y-2">
-                <Label>Email Address</Label>
-                <Input defaultValue={user?.email || ''} disabled className="rounded-xl bg-muted/50" />
-              </div>
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>Age</Label>
-                  <Input defaultValue={profile?.age || ''} type="number" className="rounded-xl" />
-                </div>
-                <div className="space-y-2">
-                  <Label>City / Location</Label>
-                  <Input defaultValue={profile?.city || ''} className="rounded-xl" />
-                </div>
-              </div>
-              <div className="pt-4 flex justify-end">
-                <Button className="rounded-full px-8">Save Changes</Button>
-              </div>
+            <CardContent>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(onUpdateProfile)} className="space-y-4">
+                  <FormField
+                    control={form.control}
+                    name="fullName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Full Name</FormLabel>
+                        <FormControl>
+                          <Input className="rounded-xl" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="space-y-2">
+                    <Label>Email Address</Label>
+                    <Input defaultValue={user?.email || ''} disabled className="rounded-xl bg-muted/50" />
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="age"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Age</FormLabel>
+                          <FormControl>
+                            <Input type="number" className="rounded-xl" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="city"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>City / Location</FormLabel>
+                          <FormControl>
+                            <Input className="rounded-xl" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <div className="pt-4 flex justify-end">
+                    <Button type="submit" className="rounded-full px-8" disabled={isSaving || !form.formState.isDirty}>
+                      {isSaving && <Loader2 className="w-4 h-4 animate-spin mr-2" />}
+                      Save Changes
+                    </Button>
+                  </div>
+                </form>
+              </Form>
             </CardContent>
           </Card>
 
@@ -175,7 +265,7 @@ export default function ProfilePage() {
                 <div className="flex flex-wrap gap-2 mt-1">
                   {profile?.existingDiseases?.length ? profile.existingDiseases.map((d: string, i: number) => (
                     <span key={i} className="px-3 py-1 bg-accent text-primary rounded-full text-xs font-bold">{d}</span>
-                  )) : <p className="text-sm text-muted-foreground">No conditions listed.</p>}
+                  )) : <p className="text-sm text-muted-foreground italic">No conditions listed.</p>}
                 </div>
               </div>
               <div className="space-y-2">
@@ -183,7 +273,15 @@ export default function ProfilePage() {
                 <div className="flex flex-wrap gap-2 mt-1">
                   {profile?.currentMedications?.length ? profile.currentMedications.map((m: string, i: number) => (
                     <span key={i} className="px-3 py-1 bg-secondary/10 text-secondary rounded-full text-xs font-bold">{m}</span>
-                  )) : <p className="text-sm text-muted-foreground">No medications listed.</p>}
+                  )) : <p className="text-sm text-muted-foreground italic">No medications listed.</p>}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label>Allergies</Label>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {profile?.allergies?.length ? profile.allergies.map((a: string, i: number) => (
+                    <span key={i} className="px-3 py-1 bg-amber-50 text-amber-600 rounded-full text-xs font-bold border border-amber-100">{a}</span>
+                  )) : <p className="text-sm text-muted-foreground italic">No allergies listed.</p>}
                 </div>
               </div>
             </CardContent>
