@@ -1,0 +1,22 @@
+{
+  "placeholderImages": [
+    {
+      "id": "hero-dashboard",
+      "description": "Premium healthcare dashboard with medical analytics",
+      "imageUrl": "https://picsum.photos/seed/med1/1200/800",
+      "imageHint": "medical dashboard"
+    },
+    {
+      "id": "avatar-doctor",
+      "description": "Professional medical doctor portrait",
+      "imageUrl": "https://picsum.photos/seed/doc1/200/200",
+      "imageHint": "doctor profile"
+    },
+    {
+      "id": "medical-report",
+      "description": "Medical report document visualization",
+      "imageUrl": "https://picsum.photos/seed/rep1/600/400",
+      "imageHint": "medical report"
+    }
+  ]
+}
