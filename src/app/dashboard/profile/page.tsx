@@ -1,3 +1,4 @@
+
 "use client";
 
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -12,11 +13,55 @@ import {
   CreditCard,
   ChevronRight,
   LogOut,
-  Camera
+  Camera,
+  Loader2
 } from 'lucide-react';
 import Image from 'next/image';
+import { useAuth, useUser, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import { signOut } from 'firebase/auth';
+import { useRouter } from 'next/navigation';
+import { useToast } from '@/hooks/use-toast';
+import { doc } from 'firebase/firestore';
 
 export default function ProfilePage() {
+  const { user, isUserLoading } = useUser();
+  const auth = useAuth();
+  const db = useFirestore();
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const userDocRef = useMemoFirebase(() => {
+    if (!user) return null;
+    return doc(db, 'users', user.uid);
+  }, [db, user]);
+
+  const { data: profile, isLoading: isProfileLoading } = useDoc(userDocRef);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      toast({
+        title: "Signed Out",
+        description: "You have been successfully signed out.",
+      });
+      router.push('/login');
+    } catch (error: any) {
+      toast({
+        title: "Error signing out",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  if (isUserLoading || isProfileLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-4xl mx-auto space-y-8 animate-fade-in">
       <h1 className="text-3xl font-bold tracking-tight">Your Profile</h1>
@@ -29,11 +74,12 @@ export default function ProfilePage() {
               <div className="relative group">
                 <div className="w-24 h-24 rounded-full border-4 border-white shadow-xl bg-accent overflow-hidden">
                   <Image 
-                    src="https://picsum.photos/seed/user1/200/200" 
+                    src={user?.photoURL || `https://picsum.photos/seed/${user?.uid}/200/200`} 
                     alt="Profile" 
                     width={200} 
                     height={200}
                     data-ai-hint="user portrait"
+                    className="object-cover h-full w-full"
                   />
                 </div>
                 <button className="absolute bottom-0 right-0 p-1.5 bg-primary text-white rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
@@ -41,21 +87,21 @@ export default function ProfilePage() {
                 </button>
               </div>
               <div className="mt-4">
-                <h3 className="text-xl font-bold">John Doe</h3>
-                <p className="text-sm text-muted-foreground">Premium Health Member</p>
+                <h3 className="text-xl font-bold">{profile?.fullName || user?.displayName || 'User'}</h3>
+                <p className="text-sm text-muted-foreground">MedIntel Member</p>
               </div>
               <div className="w-full grid grid-cols-3 gap-2 mt-6 pt-6 border-t">
                 <div className="text-center">
                   <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Age</p>
-                  <p className="font-bold">32</p>
+                  <p className="font-bold">{profile?.age || '--'}</p>
                 </div>
                 <div className="text-center">
                   <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Blood</p>
-                  <p className="font-bold text-destructive">O+</p>
+                  <p className="font-bold text-destructive">{profile?.bloodGroup || '--'}</p>
                 </div>
                 <div className="text-center">
-                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">Score</p>
-                  <p className="font-bold text-primary">85</p>
+                  <p className="text-xs text-muted-foreground uppercase font-bold tracking-widest">City</p>
+                  <p className="font-bold text-primary truncate px-1">{profile?.city || '--'}</p>
                 </div>
               </div>
             </CardContent>
@@ -76,7 +122,11 @@ export default function ProfilePage() {
                 <ChevronRight className="w-4 h-4 opacity-50" />
               </Button>
             ))}
-            <Button variant="ghost" className="w-full justify-start h-12 rounded-xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive mt-4">
+            <Button 
+              variant="ghost" 
+              className="w-full justify-start h-12 rounded-xl px-4 text-destructive hover:bg-destructive/10 hover:text-destructive mt-4"
+              onClick={handleSignOut}
+            >
               <LogOut className="w-5 h-5 mr-3" />
               Sign Out
             </Button>
@@ -90,27 +140,23 @@ export default function ProfilePage() {
               <CardDescription>Manage your primary account details.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label>First Name</Label>
-                  <Input defaultValue="John" className="rounded-xl" />
-                </div>
-                <div className="space-y-2">
-                  <Label>Last Name</Label>
-                  <Input defaultValue="Doe" className="rounded-xl" />
-                </div>
+              <div className="space-y-2">
+                <Label>Full Name</Label>
+                <Input defaultValue={profile?.fullName || ''} className="rounded-xl" placeholder="Your full name" />
               </div>
               <div className="space-y-2">
                 <Label>Email Address</Label>
-                <Input defaultValue="john.doe@example.com" disabled className="rounded-xl bg-muted/50" />
+                <Input defaultValue={user?.email || ''} disabled className="rounded-xl bg-muted/50" />
               </div>
-              <div className="space-y-2">
-                <Label>Phone Number</Label>
-                <Input defaultValue="+1 (555) 000-0000" className="rounded-xl" />
-              </div>
-              <div className="space-y-2">
-                <Label>City / Location</Label>
-                <Input defaultValue="San Francisco, CA" className="rounded-xl" />
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label>Age</Label>
+                  <Input defaultValue={profile?.age || ''} type="number" className="rounded-xl" />
+                </div>
+                <div className="space-y-2">
+                  <Label>City / Location</Label>
+                  <Input defaultValue={profile?.city || ''} className="rounded-xl" />
+                </div>
               </div>
               <div className="pt-4 flex justify-end">
                 <Button className="rounded-full px-8">Save Changes</Button>
@@ -120,23 +166,25 @@ export default function ProfilePage() {
 
           <Card className="border-none shadow-md">
             <CardHeader>
-              <CardTitle>Security Settings</CardTitle>
-              <CardDescription>Configure your account protection.</CardDescription>
+              <CardTitle>Health Overview</CardTitle>
+              <CardDescription>Your reported conditions and medications.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-4 rounded-2xl border bg-muted/20">
-                <div>
-                  <h4 className="font-bold text-sm">Two-Factor Authentication</h4>
-                  <p className="text-xs text-muted-foreground">Secure your account with a secondary code.</p>
+              <div className="space-y-2">
+                <Label>Existing Conditions</Label>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {profile?.existingDiseases?.length ? profile.existingDiseases.map((d: string, i: number) => (
+                    <span key={i} className="px-3 py-1 bg-accent text-primary rounded-full text-xs font-bold">{d}</span>
+                  )) : <p className="text-sm text-muted-foreground">No conditions listed.</p>}
                 </div>
-                <Button variant="outline" size="sm" className="rounded-full">Enable</Button>
               </div>
-              <div className="flex items-center justify-between p-4 rounded-2xl border bg-muted/20">
-                <div>
-                  <h4 className="font-bold text-sm">Face ID / Biometrics</h4>
-                  <p className="text-xs text-muted-foreground">Use your device's biometric login.</p>
+              <div className="space-y-2">
+                <Label>Current Medications</Label>
+                <div className="flex flex-wrap gap-2 mt-1">
+                  {profile?.currentMedications?.length ? profile.currentMedications.map((m: string, i: number) => (
+                    <span key={i} className="px-3 py-1 bg-secondary/10 text-secondary rounded-full text-xs font-bold">{m}</span>
+                  )) : <p className="text-sm text-muted-foreground">No medications listed.</p>}
                 </div>
-                <Button variant="outline" size="sm" className="rounded-full">Manage</Button>
               </div>
             </CardContent>
           </Card>
