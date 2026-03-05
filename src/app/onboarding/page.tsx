@@ -51,7 +51,7 @@ export default function OnboardingPage() {
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
       fullName: '',
-      age: '' as any, // Initialize with empty string to avoid uncontrolled warning
+      age: '' as any,
       gender: '',
       city: '',
       bloodGroup: '',
@@ -59,7 +59,7 @@ export default function OnboardingPage() {
       allergies: '',
       currentMedications: '',
     },
-    mode: 'onChange'
+    mode: 'all'
   });
 
   useEffect(() => {
@@ -98,8 +98,8 @@ export default function OnboardingPage() {
         allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()) : [],
         currentMedications: values.currentMedications ? values.currentMedications.split(',').map(s => s.trim()) : [],
         mobileNumber: '',
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       };
 
       await setDoc(doc(db, 'users', user.uid), userProfile);
@@ -115,10 +115,16 @@ export default function OnboardingPage() {
         description: error.message,
         variant: "destructive",
       });
-    } finally {
       setIsSubmitting(false);
     }
   };
+
+  const isStep1Valid = !!(
+    form.watch('fullName') && 
+    form.watch('age') && 
+    form.watch('gender') && 
+    form.watch('city')
+  );
 
   if (isUserLoading) {
     return (
@@ -264,7 +270,7 @@ export default function OnboardingPage() {
                           type="button" 
                           onClick={nextStep} 
                           className="rounded-full px-8"
-                          disabled={!form.formState.isValid && step === 1}
+                          disabled={!isStep1Valid}
                         >
                           Continue
                           <ChevronRight className="ml-2 w-4 h-4" />

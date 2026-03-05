@@ -29,7 +29,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 
 const loginSchema = z.object({
-  email: z.string().email("Please enter a valid email address.").min(1, "Email address is required."),
+  email: z.string().min(1, "Email address is required.").email("Please enter a valid email address."),
   password: z.string().min(1, "Password is required.").min(6, "Password must be at least 6 characters."),
 });
 
@@ -42,6 +42,7 @@ export default function LoginPage() {
   const db = useFirestore();
   const { user, isUserLoading } = useUser();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
 
   const form = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
@@ -49,58 +50,68 @@ export default function LoginPage() {
       email: '',
       password: '',
     },
-    mode: 'onChange'
+    mode: 'all'
   });
 
   useEffect(() => {
-    if (user && !isUserLoading) {
+    if (user && !isUserLoading && !isSubmitting && !isRedirecting) {
       checkProfileAndRedirect(user.uid);
     }
-  }, [user, isUserLoading]);
+  }, [user, isUserLoading, isSubmitting, isRedirecting]);
 
   const checkProfileAndRedirect = async (uid: string) => {
-    const docRef = doc(db, 'users', uid);
-    const docSnap = await getDoc(docRef);
-    if (docSnap.exists()) {
-      router.push('/dashboard');
-    } else {
-      router.push('/onboarding');
+    setIsRedirecting(true);
+    try {
+      const docRef = doc(db, 'users', uid);
+      const docSnap = await getDoc(docRef);
+      if (docSnap.exists()) {
+        router.push('/dashboard');
+      } else {
+        router.push('/onboarding');
+      }
+    } catch (error) {
+      console.error("Redirect check failed:", error);
+      setIsRedirecting(false);
     }
   };
 
   const handleEmailLogin = async (values: LoginValues) => {
     setIsSubmitting(true);
     try {
-      await signInWithEmailAndPassword(auth, values.email, values.password);
+      const userCredential = await signInWithEmailAndPassword(auth, values.email, values.password);
       toast({
         title: "Login Successful",
         description: "Welcome back to MedIntel!",
       });
+      // Explicitly check profile after manual login
+      await checkProfileAndRedirect(userCredential.user.uid);
     } catch (error: any) {
       toast({
         title: "Login Failed",
         description: error.message || "Invalid email or password.",
         variant: "destructive",
       });
-    } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleGoogleLogin = async () => {
+    setIsSubmitting(true);
     const provider = new GoogleAuthProvider();
     try {
-      await signInWithPopup(auth, provider);
+      const result = await signInWithPopup(auth, provider);
       toast({
         title: "Login Successful",
         description: "Welcome to MedIntel!",
       });
+      await checkProfileAndRedirect(result.user.uid);
     } catch (error: any) {
       toast({
         title: "Google Login Failed",
         description: error.message,
         variant: "destructive",
       });
+      setIsSubmitting(false);
     }
   };
 
@@ -132,6 +143,7 @@ export default function LoginPage() {
                         <Input 
                           placeholder="user@example.com" 
                           className="pl-10 h-11 bg-white/50 border-white/20 rounded-xl" 
+                          autoComplete="email"
                           {...field}
                         />
                       </div>
@@ -153,6 +165,7 @@ export default function LoginPage() {
                           type="password" 
                           placeholder="••••••••" 
                           className="pl-10 h-11 bg-white/50 border-white/20 rounded-xl" 
+                          autoComplete="current-password"
                           {...field}
                         />
                       </div>
@@ -164,10 +177,10 @@ export default function LoginPage() {
               <Button 
                 type="submit"
                 className="w-full h-11 rounded-xl font-semibold mt-4"
-                disabled={isSubmitting || !form.formState.isValid}
+                disabled={isSubmitting || !form.formState.isValid || isRedirecting}
               >
-                {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                Log In
+                {isSubmitting || isRedirecting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                {isRedirecting ? 'Redirecting...' : 'Log In'}
               </Button>
             </form>
           </Form>
@@ -183,6 +196,7 @@ export default function LoginPage() {
               variant="outline" 
               className="h-11 rounded-xl bg-white/50 border-white/20"
               onClick={handleGoogleLogin}
+              disabled={isSubmitting || isRedirecting}
             >
               <svg className="w-4 h-4 mr-2" viewBox="0 0 24 24">
                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
