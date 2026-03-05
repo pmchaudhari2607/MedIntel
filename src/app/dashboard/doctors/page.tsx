@@ -1,7 +1,7 @@
 
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { GoogleMap, useJsApiLoader, Marker, InfoWindow } from '@react-google-maps/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,15 +10,12 @@ import {
   Search, 
   MapPin, 
   Star, 
-  Calendar,
-  Phone,
-  Clock,
   Navigation as NavIcon,
   Hospital,
-  Loader2
+  Loader2,
+  AlertCircle,
+  ExternalLink
 } from 'lucide-react';
-import Image from 'next/image';
-import { PlaceHolderImages } from '@/lib/placeholder-images';
 import { cn } from '@/lib/utils';
 
 const INDIA_CENTER = { lat: 20.5937, lng: 78.9629 };
@@ -32,8 +29,10 @@ const mapContainerStyle = {
 const libraries: ("places")[] = ["places"];
 
 export default function DoctorsPage() {
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+
   const { isLoaded, loadError } = useJsApiLoader({
-    googleMapsApiKey: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '',
+    googleMapsApiKey: apiKey || '',
     libraries
   });
 
@@ -46,11 +45,9 @@ export default function DoctorsPage() {
   const [isLocating, setIsLocating] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
-  const doctorImg = PlaceHolderImages.find(img => img.id === 'avatar-doctor');
-
   // Detect user location
   useEffect(() => {
-    if (navigator.geolocation) {
+    if (typeof window !== 'undefined' && navigator.geolocation) {
       setIsLocating(true);
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -75,7 +72,7 @@ export default function DoctorsPage() {
   }, []);
 
   const searchNearbyHospitals = useCallback((mapInstance: google.maps.Map, location: google.maps.LatLngLiteral) => {
-    if (!isLoaded) return;
+    if (!isLoaded || !window.google) return;
 
     setIsSearching(true);
     const service = new google.maps.places.PlacesService(mapInstance);
@@ -83,7 +80,7 @@ export default function DoctorsPage() {
       location: new google.maps.LatLng(location.lat, location.lng),
       radius: 5000,
       type: 'hospital',
-      keyword: 'doctor clinic'
+      keyword: searchTerm || 'doctor clinic'
     };
 
     service.nearbySearch(request, (results, status) => {
@@ -92,11 +89,10 @@ export default function DoctorsPage() {
       }
       setIsSearching(false);
     });
-  }, [isLoaded]);
+  }, [isLoaded, searchTerm]);
 
   const onMapLoad = useCallback((mapInstance: google.maps.Map) => {
     setMap(mapInstance);
-    // Initial search based on center
     if (center !== INDIA_CENTER) {
       searchNearbyHospitals(mapInstance, center);
     }
@@ -122,7 +118,43 @@ export default function DoctorsPage() {
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
   };
 
-  if (loadError) return <div className="p-8 text-center text-destructive">Error loading Google Maps</div>;
+  if (!apiKey) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
+        <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 max-w-md">
+          <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-amber-900">Missing Maps API Key</h2>
+          <p className="text-amber-800 mt-2 text-sm">
+            Please add your Google Maps API key to the <code className="bg-amber-100 px-1 rounded">.env</code> file as 
+            <code className="bg-amber-100 px-1 rounded ml-1">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code>.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
+        <div className="p-6 bg-destructive/10 rounded-2xl border border-destructive/20 max-w-md">
+          <AlertCircle className="w-12 h-12 text-destructive mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-destructive">Maps Configuration Error</h2>
+          <p className="text-muted-foreground mt-2 text-sm">
+            The Google Maps API returned a project error (ApiProjectMapError). 
+            This usually means the <strong>Maps JavaScript API</strong> is not enabled in your Google Cloud Console.
+          </p>
+          <Button 
+            variant="outline" 
+            className="mt-6 w-full rounded-xl border-destructive/20 text-destructive hover:bg-destructive/10"
+            onClick={() => window.open('https://console.cloud.google.com/google/maps-apis/api/maps-backend.googleapis.com/overview', '_blank')}
+          >
+            <ExternalLink className="w-4 h-4 mr-2" />
+            Enable Maps API
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-8 animate-fade-in">
@@ -157,7 +189,7 @@ export default function DoctorsPage() {
             ) : places.length === 0 ? (
               <div className="text-center py-20 bg-muted/20 rounded-3xl border border-dashed">
                 <Hospital className="w-12 h-12 mx-auto text-muted-foreground mb-4 opacity-20" />
-                <p className="text-muted-foreground">No hospitals found nearby. Try adjusting your location.</p>
+                <p className="text-muted-foreground">No hospitals found nearby. Try searching for a specific area.</p>
               </div>
             ) : (
               places.map((place, i) => (
@@ -198,12 +230,6 @@ export default function DoctorsPage() {
                             <MapPin className="w-3.5 h-3.5" />
                             <span className="line-clamp-1">{place.vicinity}</span>
                           </div>
-                          {place.opening_hours && (
-                            <div className="flex items-center gap-1">
-                              <Clock className="w-3.5 h-3.5" />
-                              {place.opening_hours.open_now ? "Open Now" : "Closed"}
-                            </div>
-                          )}
                         </div>
                       </div>
                       <div className="flex gap-2">
@@ -243,7 +269,6 @@ export default function DoctorsPage() {
                   ]
                 }}
               >
-                {/* User Location Marker */}
                 <Marker 
                   position={center} 
                   icon={{
@@ -257,7 +282,6 @@ export default function DoctorsPage() {
                   title="Your Location"
                 />
 
-                {/* Places Markers */}
                 {places.map((place, i) => (
                   <Marker
                     key={place.place_id || i}
