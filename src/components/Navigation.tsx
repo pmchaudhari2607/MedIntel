@@ -11,19 +11,38 @@ import {
   Activity,
   LogOut,
   CalendarDays,
-  MapPin
+  MapPin,
+  User,
+  Settings,
+  ChevronUp
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/firebase';
+import { useAuth, useUser, useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { useToast } from '@/hooks/use-toast';
+import { 
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover';
+import { doc } from 'firebase/firestore';
+import { Separator } from '@/components/ui/separator';
 
 export function Navigation() {
   const pathname = usePathname();
   const router = useRouter();
   const auth = useAuth();
+  const db = useFirestore();
+  const { user } = useUser();
   const { toast } = useToast();
+
+  const userDocRef = useMemoFirebase(() => {
+    if (!user) return null;
+    return doc(db, 'users', user.uid);
+  }, [db, user]);
+
+  const { data: profile } = useDoc(userDocRef);
 
   const navItems = [
     { name: 'Dashboard', icon: <LayoutDashboard className="w-5 h-5" />, href: '/dashboard' },
@@ -49,6 +68,60 @@ export function Navigation() {
       });
     }
   };
+
+  const UserProfileContent = () => (
+    <div className="w-full space-y-4">
+      <div className="flex items-center gap-3">
+        <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+          <UserRound className="w-6 h-6 text-primary" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-bold truncate">{profile?.fullName || user?.displayName || 'MedIntel User'}</p>
+          <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+        </div>
+      </div>
+      
+      <Separator />
+      
+      <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-xs">
+        <div>
+          <p className="text-muted-foreground uppercase font-bold tracking-widest text-[10px]">Age</p>
+          <p className="font-medium">{profile?.age || '--'}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground uppercase font-bold tracking-widest text-[10px]">Gender</p>
+          <p className="font-medium capitalize">{profile?.gender || '--'}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground uppercase font-bold tracking-widest text-[10px]">Blood Group</p>
+          <p className="font-medium text-destructive">{profile?.bloodGroup || '--'}</p>
+        </div>
+        <div>
+          <p className="text-muted-foreground uppercase font-bold tracking-widest text-[10px]">Location</p>
+          <p className="font-medium truncate">{profile?.city || '--'}</p>
+        </div>
+      </div>
+
+      <Separator />
+
+      <div className="space-y-1">
+        <Link href="/dashboard/profile">
+          <Button variant="ghost" className="w-full justify-start h-9 rounded-lg text-sm px-2">
+            <Settings className="w-4 h-4 mr-2" />
+            Account Settings
+          </Button>
+        </Link>
+        <Button 
+          variant="ghost" 
+          className="w-full justify-start h-9 rounded-lg text-sm px-2 text-destructive hover:text-destructive hover:bg-destructive/10"
+          onClick={handleSignOut}
+        >
+          <LogOut className="w-4 h-4 mr-2" />
+          Sign Out
+        </Button>
+      </div>
+    </div>
+  );
 
   return (
     <>
@@ -81,15 +154,26 @@ export function Navigation() {
           })}
         </nav>
 
-        <div className="p-4 mt-auto">
-          <Button 
-            variant="ghost" 
-            className="w-full justify-start gap-3 text-muted-foreground hover:text-destructive rounded-xl"
-            onClick={handleSignOut}
-          >
-            <LogOut className="w-5 h-5" />
-            Sign Out
-          </Button>
+        <div className="p-4 mt-auto border-t">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="ghost" className="w-full h-auto p-2 rounded-xl justify-between hover:bg-accent">
+                <div className="flex items-center gap-3 text-left overflow-hidden">
+                  <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center shrink-0">
+                    <User className="w-4 h-4 text-primary" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-xs font-bold truncate">{profile?.fullName?.split(' ')[0] || 'Profile'}</p>
+                    <p className="text-[10px] text-muted-foreground truncate">{user?.email}</p>
+                  </div>
+                </div>
+                <ChevronUp className="w-4 h-4 text-muted-foreground shrink-0" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent side="right" align="end" className="w-72 p-4 rounded-2xl shadow-xl ml-2">
+              <UserProfileContent />
+            </PopoverContent>
+          </Popover>
         </div>
       </aside>
 
@@ -121,11 +205,16 @@ export function Navigation() {
           </div>
           <span className="text-lg font-bold tracking-tight">MedIntel</span>
         </div>
-        <Link href="/dashboard/profile">
-          <div className="w-10 h-10 rounded-full bg-accent flex items-center justify-center">
-            <UserRound className="w-5 h-5 text-primary" />
-          </div>
-        </Link>
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="ghost" size="icon" className="w-10 h-10 rounded-full bg-accent flex items-center justify-center">
+              <UserRound className="w-5 h-5 text-primary" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent side="bottom" align="end" className="w-72 p-4 rounded-2xl shadow-xl mt-2">
+            <UserProfileContent />
+          </PopoverContent>
+        </Popover>
       </div>
     </>
   );
