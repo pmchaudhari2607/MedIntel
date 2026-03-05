@@ -27,7 +27,7 @@ const mapContainerStyle = {
   height: '100%'
 };
 
-const libraries: ("places")[] = ["places"];
+const LIBRARIES: ("places")[] = ["places"];
 
 // Mock data for Demo Mode
 const MOCK_HOSPITALS = [
@@ -58,14 +58,15 @@ const MOCK_HOSPITALS = [
 ];
 
 export default function DoctorsPage() {
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
+  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || '';
   const isInvalidKey = !apiKey || apiKey === 'YOUR_VALID_GOOGLE_MAPS_API_KEY_HERE';
 
   const [isDemoMode, setIsDemoMode] = useState(false);
   
+  // Stable loader options - apiKey must not change after initial call
   const { isLoaded, loadError } = useJsApiLoader({
-    googleMapsApiKey: isDemoMode ? '' : (apiKey || ''),
-    libraries
+    googleMapsApiKey: apiKey,
+    libraries: LIBRARIES
   });
 
   const [map, setMap] = useState<google.maps.Map | null>(null);
@@ -74,7 +75,6 @@ export default function DoctorsPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [places, setPlaces] = useState<any[]>([]);
   const [selectedPlace, setSelectedPlace] = useState<any | null>(null);
-  const [isLocating, setIsLocating] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
 
   // Initialize data based on mode
@@ -114,13 +114,15 @@ export default function DoctorsPage() {
   }, [center, searchNearbyHospitals, isDemoMode]);
 
   const handleCardClick = (place: any) => {
-    if (!map) return;
+    if (!map && !isDemoMode) return;
     
     const lat = typeof place.geometry.location.lat === 'function' ? place.geometry.location.lat() : place.geometry.location.lat_val;
     const lng = typeof place.geometry.location.lng === 'function' ? place.geometry.location.lng() : place.geometry.location.lng_val;
     
-    map.panTo({ lat, lng });
-    map.setZoom(15);
+    if (map) {
+      map.panTo({ lat, lng });
+      map.setZoom(15);
+    }
     setSelectedPlace(place);
   };
 
@@ -130,7 +132,7 @@ export default function DoctorsPage() {
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
   };
 
-  // Error/Empty State View
+  // Setup view if key is invalid and not in demo mode
   if (isInvalidKey && !isDemoMode) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in px-4">
@@ -138,7 +140,7 @@ export default function DoctorsPage() {
           <KeyRound className="w-16 h-16 text-amber-500 mx-auto mb-6" />
           <h2 className="text-2xl font-bold text-amber-900">API Key Configuration Required</h2>
           <p className="text-amber-800 mt-4 text-sm leading-relaxed">
-            The Google Maps API key is missing or invalid. To use the live map, please update your <strong>.env</strong> file.
+            A valid Google Maps API key is missing. Update your <strong>.env</strong> file to enable live features.
           </p>
           
           <div className="flex flex-col gap-3 mt-8">
@@ -146,7 +148,7 @@ export default function DoctorsPage() {
               className="w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white h-12"
               onClick={() => window.location.reload()}
             >
-              I've updated the key, reload page
+              Reload Page
             </Button>
             <Button 
               variant="outline"
@@ -154,12 +156,8 @@ export default function DoctorsPage() {
               onClick={() => setIsDemoMode(true)}
             >
               <PlayCircle className="w-4 h-4 mr-2" />
-              Launch Demo Mode (No Key Needed)
+              Launch Demo Mode
             </Button>
-          </div>
-
-          <div className="bg-white/60 p-4 rounded-2xl mt-6 text-left border text-[10px] font-mono break-all opacity-70">
-            NEXT_PUBLIC_GOOGLE_MAPS_API_KEY=AIza...
           </div>
         </div>
       </div>
@@ -200,7 +198,7 @@ export default function DoctorsPage() {
             {isSearching ? (
               <div className="flex flex-col items-center justify-center py-20 gap-4">
                 <Loader2 className="w-10 h-10 animate-spin text-primary" />
-                <p className="text-muted-foreground font-medium">Fetching nearby medical centers...</p>
+                <p className="text-muted-foreground font-medium">Fetching medical centers...</p>
               </div>
             ) : places.length === 0 ? (
               <div className="text-center py-20 bg-muted/20 rounded-3xl border border-dashed">
@@ -251,10 +249,10 @@ export default function DoctorsPage() {
                       <div className="flex gap-2">
                         <Button className="flex-grow rounded-xl" onClick={(e) => { e.stopPropagation(); getDirections(place); }}>
                           <NavIcon className="w-4 h-4 mr-2" />
-                          Get Directions
+                          Directions
                         </Button>
                         <Button variant="outline" className="rounded-xl border-muted" onClick={(e) => { e.stopPropagation(); handleCardClick(place); }}>
-                          View on Map
+                          View
                         </Button>
                       </div>
                     </div>
@@ -325,24 +323,24 @@ export default function DoctorsPage() {
                     <div className="p-2 min-w-[200px]">
                       <h4 className="font-bold text-sm mb-1">{selectedPlace.name}</h4>
                       <p className="text-xs text-muted-foreground mb-3">{selectedPlace.vicinity}</p>
-                      <div className="flex gap-2">
-                        <Button size="sm" className="h-7 text-[10px] rounded-lg w-full" onClick={() => getDirections(selectedPlace)}>
-                          Directions
-                        </Button>
-                      </div>
+                      <Button size="sm" className="h-7 text-[10px] rounded-lg w-full" onClick={() => getDirections(selectedPlace)}>
+                        Get Directions
+                      </Button>
                     </div>
                   </InfoWindow>
                 )}
               </GoogleMap>
             ) : isDemoMode ? (
               <div className="w-full h-full bg-slate-100 flex flex-col items-center justify-center p-8 text-center gap-4">
-                <div className="p-4 bg-white rounded-2xl shadow-sm border">
-                  <Hospital className="w-12 h-12 text-primary mx-auto mb-2" />
-                  <p className="font-bold text-sm">Interactive Map Mock</p>
-                  <p className="text-[10px] text-muted-foreground">In Demo Mode, markers are simulated for visualization.</p>
+                <div className="p-6 bg-white rounded-3xl shadow-sm border border-slate-200">
+                  <Hospital className="w-12 h-12 text-primary mx-auto mb-4" />
+                  <p className="font-bold text-lg mb-2">Interactive Map Mock</p>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    In Demo Mode, hospital markers are simulated for visualization. Connect a real API key to enable live tracking.
+                  </p>
                 </div>
-                <Button variant="outline" size="sm" className="rounded-full" onClick={() => window.location.reload()}>
-                  Use Real Map (requires API Key)
+                <Button variant="ghost" className="text-primary font-bold" onClick={() => window.location.reload()}>
+                  Use Real Map
                 </Button>
               </div>
             ) : (
