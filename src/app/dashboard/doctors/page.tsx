@@ -14,7 +14,8 @@ import {
   Hospital,
   Loader2,
   AlertCircle,
-  ExternalLink
+  ExternalLink,
+  KeyRound
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -118,16 +119,26 @@ export default function DoctorsPage() {
     window.open(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`, '_blank');
   };
 
-  if (!apiKey) {
+  if (!apiKey || apiKey === 'YOUR_VALID_GOOGLE_MAPS_API_KEY_HERE') {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
-        <div className="p-4 bg-amber-50 rounded-2xl border border-amber-200 max-w-md">
-          <AlertCircle className="w-12 h-12 text-amber-500 mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-amber-900">Missing Maps API Key</h2>
-          <p className="text-amber-800 mt-2 text-sm">
-            Please add your Google Maps API key to the <code className="bg-amber-100 px-1 rounded">.env</code> file as 
-            <code className="bg-amber-100 px-1 rounded ml-1">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code>.
+        <div className="p-8 bg-amber-50 rounded-3xl border border-amber-200 max-w-lg shadow-sm">
+          <KeyRound className="w-16 h-16 text-amber-500 mx-auto mb-6" />
+          <h2 className="text-2xl font-bold text-amber-900">API Key Configuration Required</h2>
+          <p className="text-amber-800 mt-4 text-sm leading-relaxed">
+            The Google Maps API key is either missing or invalid. To fix the <strong>InvalidKeyMapError</strong>:
           </p>
+          <ul className="text-left text-amber-800 mt-6 space-y-3 text-xs list-disc pl-5">
+            <li>Ensure <strong>NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</strong> is set in your <code className="bg-amber-100 px-1 rounded">.env</code> file.</li>
+            <li>Verify the key exists in your <a href="https://console.cloud.google.com/google/maps-apis/credentials" target="_blank" className="underline font-bold">Google Cloud Console</a>.</li>
+            <li>Check that the key has no restrictions preventing it from loading on this domain.</li>
+          </ul>
+          <Button 
+            className="mt-8 w-full rounded-xl bg-amber-600 hover:bg-amber-700 text-white"
+            onClick={() => window.location.reload()}
+          >
+            I've updated the key, reload page
+          </Button>
         </div>
       </div>
     );
@@ -136,20 +147,27 @@ export default function DoctorsPage() {
   if (loadError) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-6 text-center animate-fade-in">
-        <div className="p-6 bg-destructive/10 rounded-2xl border border-destructive/20 max-w-md">
-          <AlertCircle className="w-12 h-12 text-destructive mx-auto mb-4" />
-          <h2 className="text-xl font-bold text-destructive">Maps Configuration Error</h2>
-          <p className="text-muted-foreground mt-2 text-sm">
-            The Google Maps API returned a project error (ApiProjectMapError). 
-            This usually means the <strong>Maps JavaScript API</strong> is not enabled in your Google Cloud Console.
+        <div className="p-8 bg-destructive/10 rounded-3xl border border-destructive/20 max-w-lg shadow-sm">
+          <AlertCircle className="w-16 h-16 text-destructive mx-auto mb-6" />
+          <h2 className="text-2xl font-bold text-destructive">Maps Loading Error</h2>
+          <p className="text-muted-foreground mt-4 text-sm leading-relaxed">
+            Google Maps failed to load. This is often due to an invalid key or missing API permissions.
           </p>
+          <div className="bg-white/50 p-4 rounded-2xl mt-6 text-left border">
+            <p className="text-xs font-bold text-muted-foreground mb-2 uppercase tracking-widest">Troubleshooting Steps:</p>
+            <ol className="text-xs text-muted-foreground space-y-2 list-decimal pl-4">
+              <li>Enable <strong>Maps JavaScript API</strong> and <strong>Places API</strong> in the Cloud Console.</li>
+              <li>Ensure the domain <code className="bg-muted px-1 rounded">*.cloudworkstations.dev</code> is allowed if using restrictions.</li>
+              <li>Wait 5 minutes after enabling APIs for the changes to propagate.</li>
+            </ol>
+          </div>
           <Button 
             variant="outline" 
-            className="mt-6 w-full rounded-xl border-destructive/20 text-destructive hover:bg-destructive/10"
-            onClick={() => window.open('https://console.cloud.google.com/google/maps-apis/api/maps-backend.googleapis.com/overview', '_blank')}
+            className="mt-8 w-full rounded-xl border-destructive/20 text-destructive hover:bg-destructive/10"
+            onClick={() => window.open('https://console.cloud.google.com/google/maps-apis/overview', '_blank')}
           >
             <ExternalLink className="w-4 h-4 mr-2" />
-            Enable Maps API
+            Go to Cloud Console
           </Button>
         </div>
       </div>
