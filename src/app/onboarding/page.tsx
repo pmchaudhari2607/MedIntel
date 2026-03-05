@@ -51,7 +51,7 @@ export default function OnboardingPage() {
     resolver: zodResolver(onboardingSchema),
     defaultValues: {
       fullName: '',
-      age: undefined,
+      age: '' as any, // Initialize with empty string to avoid uncontrolled warning
       gender: '',
       city: '',
       bloodGroup: '',
@@ -97,7 +97,7 @@ export default function OnboardingPage() {
         existingDiseases: values.existingDiseases ? values.existingDiseases.split(',').map(s => s.trim()) : [],
         allergies: values.allergies ? values.allergies.split(',').map(s => s.trim()) : [],
         currentMedications: values.currentMedications ? values.currentMedications.split(',').map(s => s.trim()) : [],
-        mobileNumber: '', // Placeholder for later update
+        mobileNumber: '',
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       };
@@ -264,7 +264,7 @@ export default function OnboardingPage() {
                           type="button" 
                           onClick={nextStep} 
                           className="rounded-full px-8"
-                          disabled={!form.getValues('fullName') || !form.getValues('age') || !form.getValues('gender') || !form.getValues('city')}
+                          disabled={!form.formState.isValid && step === 1}
                         >
                           Continue
                           <ChevronRight className="ml-2 w-4 h-4" />
