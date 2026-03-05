@@ -1,10 +1,29 @@
+"use client";
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Activity, Mail, Lock } from 'lucide-react';
+import { useState } from 'react';
+import { useToast } from '@/hooks/use-toast';
 
 export default function LoginPage() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const { toast } = useToast();
+
+  const handleLogin = () => {
+    if (!email || !password) {
+      toast({
+        title: "Login Failed",
+        description: "Please enter both email and password.",
+        variant: "destructive",
+      });
+      return;
+    }
+    // TODO: Add your login logic here
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center gradient-bg relative overflow-hidden">
       {/* Background blobs */}
@@ -23,20 +42,32 @@ export default function LoginPage() {
           <div className="space-y-2">
             <div className="relative">
               <Mail className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
-              <Input placeholder="Email Address" className="pl-10 h-11 bg-white/50 border-white/20 rounded-xl" />
+              <Input 
+                placeholder="Email Address" 
+                className="pl-10 h-11 bg-white/50 border-white/20 rounded-xl" 
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
             </div>
           </div>
           <div className="space-y-2">
             <div className="relative">
               <Lock className="absolute left-3 top-3 w-4 h-4 text-muted-foreground" />
-              <Input type="password" placeholder="Password" className="pl-10 h-11 bg-white/50 border-white/20 rounded-xl" />
+              <Input 
+                type="password" 
+                placeholder="Password" 
+                className="pl-10 h-11 bg-white/50 border-white/20 rounded-xl" 
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
             </div>
           </div>
-          <Link href="/onboarding">
-            <Button className="w-full h-11 rounded-xl font-semibold mt-4">
-              Log In
-            </Button>
-          </Link>
+          <Button 
+            className="w-full h-11 rounded-xl font-semibold mt-4"
+            onClick={handleLogin}
+          >
+            Log In
+          </Button>
           
           <div className="relative flex items-center py-4">
             <div className="flex-grow border-t border-muted"></div>
