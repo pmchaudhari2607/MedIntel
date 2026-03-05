@@ -3,60 +3,61 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     /**
-     * MedIntel Security Rules
-     *
-     * CORE PHILOSOPHY:
-     * This ruleset enforces a strict user-ownership model where all sensitive medical data 
-     * is siloed within individual user trees. Access is strictly authorized based on the 
-     * Firebase Authentication UID.
-     *
-     * DATA STRUCTURE:
-     * The hierarchy follows a user-centric pattern: /users/{userId}/[subcollections]. 
-     * All health-related data (reports, symptoms, timelines) is nested under the specific user 
-     * to ensure clear boundaries and simplified authorization.
-     *
-     * KEY SECURITY DECISIONS:
-     * 1. Authorization Independence: Documents include a 'userId' or 'id' field that must match 
-     *    the path and the authenticated user. This prevents data from being moved between users.
-     * 2. Public Doctors: The /doctors collection is globally readable to facilitate 
-     *    recommendations but is immutable for end-users.
-     * 3. Prototyping Flexibility: Rules enforce WHO can access data and relational links, 
-     *    but remain flexible on specific field types to allow for rapid UI/UX iteration.
-     * 4. State Safety: All updates and deletes require explicit verification that the 
-     *    document exists and is owned by the requester.
+     * MedIntel Security Rules Overview
+     * 
+     * Core Philosophy:
+     * This ruleset enforces a strict user-ownership model designed for a healthcare environment. 
+     * Privacy is prioritized by nesting all patient-sensitive data under the user's specific 
+     * document path.
+     * 
+     * Data Structure:
+     * 1. Private Data: Organized under `/users/{userId}`. This includes the profile, symptom 
+     *    reports, medical reports, and AI-generated summaries. Access is strictly limited 
+     *    to the owner.
+     * 2. Public Reference Data: Top-level collections like `/healthConditions`, `/allergies`, 
+     *    and `/doctors` provide shared medical data. These are read-only for authenticated users.
+     * 
+     * Key Security Decisions:
+     * - Authorization Independence: Security rules primarily rely on the path `{userId}` 
+     *   matching `request.auth.uid`.
+     * - Denormalization: Documents in subcollections include a `userId` field to ensure 
+     *   relational integrity and allow for future data aggregation queries.
+     * - Prototyping Flexibility: While ownership is strictly enforced, the specific shape 
+     *   of medical data is not validated to allow for rapid schema iteration.
+     * - Immutability: Critical relational links (like the `userId` on a report) are 
+     *   immutable once created.
      */
 
-    // --- Global Helper Functions ---
+    // --- Helper Functions ---
 
-    /**
-     * @description Checks if the request is made by an authenticated user.
-     */
+    /** @description Checks if the request is from an authenticated user. */
     function isSignedIn() {
       return request.auth != null;
     }
 
-    /**
-     * @description Checks if the authenticated user's UID matches the provided userId.
-     */
+    /** @description Checks if the authenticated user's UID matches the provided userId. */
     function isOwner(userId) {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    /**
-     * @description Combines ownership check with a verify-existence check for destructive operations.
-     */
+    /** @description Checks if the user is the owner and the document exists (for updates/deletes). */
     function isExistingOwner(userId) {
       return isOwner(userId) && resource != null;
+    }
+
+    /** @description Validates that the internal data's userId matches the path for new documents. */
+    function isValidOwnershipField(uid) {
+      return request.resource.data.userId == uid;
     }
 
     // --- Collection Rules ---
 
     /**
-     * @description Manages the root user profile. Allows self-creation and updates.
+     * @description Rules for user profile documents. IDs must match the Firebase Auth UID.
      * @path /users/{userId}
-     * @allow (create) if auth.uid == 'user_123' and data.id == 'user_123'
-     * @deny (create) if auth.uid == 'user_123' and data.id == 'user_999'
-     * @principle Validates that the document ID and internal ID field match the authenticated user.
+     * @allow Authenticated user reading their own profile (get).
+     * @deny User 'A' attempting to read or write User 'B's profile.
+     * @principle Enforces root-level document ownership and ID-to-UID parity.
      */
     match /users/{userId} {
       allow get, list: if isOwner(userId);
@@ -65,85 +66,77 @@ service cloud.firestore {
       allow delete: if isExistingOwner(userId);
 
       /**
-       * @description Records of symptom checker interactions.
-       * @path /users/{userId}/symptomCheckSessions/{sessionId}
-       * @allow (create) if auth.uid == 'user_123' and data.userId == 'user_123'
-       * @deny (list) if auth.uid == 'hacker_456' trying to list 'user_123' sessions.
-       * @principle Enforces path-based ownership and relational integrity via the userId field.
+       * @description User-submitted symptom reports.
+       * @path /users/{userId}/symptomReports/{reportId}
+       * @allow User 'A' creating a report with their own userId in the data.
+       * @deny Updating the userId field to attempt to reassign a report.
+       * @principle Path-based isolation with redundant internal field validation.
        */
-      match /symptomCheckSessions/{sessionId} {
+      match /symptomReports/{reportId} {
         allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow create: if isOwner(userId) && isValidOwnershipField(userId);
         allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
         allow delete: if isExistingOwner(userId);
       }
 
       /**
-       * @description Metadata for medical reports uploaded by the user.
+       * @description User-uploaded medical documents (metadata).
        * @path /users/{userId}/medicalReports/{reportId}
-       * @allow (update) if auth.uid == 'user_123' and userId field remains 'user_123'
-       * @deny (delete) if the report does not exist or belongs to another user.
-       * @principle Prevents unauthorized access to sensitive medical file metadata.
+       * @allow Owner listing their own uploaded reports.
+       * @deny Anonymous access or cross-user access.
+       * @principle Secures metadata for sensitive medical file uploads.
        */
       match /medicalReports/{reportId} {
         allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId) && request.resource.data.userId == userId;
-        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
-        allow delete: if isExistingOwner(userId);
-
-        /**
-         * @description AI-generated summaries for specific medical reports.
-         * @path /users/{userId}/medicalReports/{reportId}/aiSummaries/{summaryId}
-         * @allow (create) if auth.uid == 'user_123' and medicalReportId matches path.
-         * @deny (create) if medicalReportId in data doesn't match reportId in path.
-         * @principle Ensures nested documents maintain strict relational links to their parent.
-         */
-        match /aiSummaries/{summaryId} {
-          allow get, list: if isOwner(userId);
-          allow create: if isOwner(userId) && request.resource.data.medicalReportId == reportId;
-          allow update: if isExistingOwner(userId) && request.resource.data.medicalReportId == resource.data.medicalReportId;
-          allow delete: if isExistingOwner(userId);
-        }
-      }
-
-      /**
-       * @description Personalized doctor recommendations based on health data.
-       * @path /users/{userId}/doctorRecommendations/{recId}
-       * @allow (get) if auth.uid == userId.
-       * @deny (update) if trying to change the userId field.
-       * @principle Restricts health recommendations to the intended recipient only.
-       */
-      match /doctorRecommendations/{recId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow create: if isOwner(userId) && isValidOwnershipField(userId);
         allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
         allow delete: if isExistingOwner(userId);
       }
 
       /**
-       * @description Chronological health event history for the user.
-       * @path /users/{userId}/healthTimeline/{entryId}
-       * @allow (create) if auth.uid == userId and userId field is set correctly.
-       * @deny (list) if not signed in.
-       * @principle Ensures the integrity of the user's health history timeline.
+       * @description AI-generated summaries of medical reports.
+       * @path /users/{userId}/medicalSummaries/{summaryId}
+       * @allow Owner reading AI insights for their own reports.
+       * @deny Any write operation not matching the user path.
+       * @principle Restricts access to sensitive AI-analyzed patient data.
        */
-      match /healthTimeline/{entryId} {
+      match /medicalSummaries/{summaryId} {
         allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+        allow create: if isOwner(userId) && isValidOwnershipField(userId);
         allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
         allow delete: if isExistingOwner(userId);
       }
     }
 
     /**
-     * @description Global catalog of medical professionals.
-     * @path /doctors/{doctorId}
-     * @allow (get, list) if true (Public access for application search/recommendations).
-     * @deny (create, update, delete) for all users.
-     * @principle Public read access for global data; write access is restricted to system administrators.
+     * @description Global read-only reference data.
+     * @path /healthConditions/{id}, /allergies/{id}, /medications/{id}, /doctors/{id}, /specializations/{id}
+     * @allow Any authenticated user to read medical reference lists.
+     * @deny Any write, update, or delete operation from the client.
+     * @principle Provides public reference data while preventing unauthorized modification.
      */
+    match /healthConditions/{conditionId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    match /allergies/{allergyId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    match /medications/{medicationId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
     match /doctors/{doctorId} {
-      allow get, list: if true;
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if false;
+    }
+
+    match /specializations/{specializationId} {
+      allow get, list: if isSignedIn();
       allow create, update, delete: if false;
     }
   }
